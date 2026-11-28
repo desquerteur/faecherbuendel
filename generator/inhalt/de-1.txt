@@ -1,0 +1,57 @@
+# Auswahlantworten zum Beispielfach Deutsch.
+
+@de-001
+K: Ein Nomen kann man meistens mit einem Artikel wie der, die oder das verbinden.
+X: Ein Nomen kann man meistens in Zeitformen wie Präsens oder Präteritum setzen.
+X: Ein Nomen kann man meistens steigern, zum Beispiel mit größer und am größten.
+X: Ein Nomen beschreibt meistens, wie etwas ist, zum Beispiel schön oder laut.
+X: Ein Nomen schreibt man im Deutschen meistens klein, außer am Satzanfang.
+
+@de-002
+K: Die vier Fälle sind Nominativ, Genitiv, Dativ und Akkusativ.
+X: Die vier Fälle sind Nominativ, Genitiv, Dativ und Infinitiv.
+X: Die vier Fälle sind Singular, Plural, Dativ und Akkusativ.
+X: Die vier Fälle sind Präsens, Präteritum, Perfekt und Futur.
+X: Die vier Fälle sind Maskulinum, Femininum, Neutrum und Plural.
+
+@de-003
+K: Den Dativ findet man mit der Frage „Wem?“.
+X: Den Dativ findet man mit der Frage „Wen?“.
+X: Den Dativ findet man mit der Frage „Wessen?“.
+X: Den Dativ findet man mit der Frage „Wer oder was?“.
+X: Den Dativ findet man mit der Frage „Wo genau?“.
+
+@de-004
+K: Ein Verb drückt aus, was jemand tut oder was gerade geschieht.
+X: Ein Verb beschreibt, wie eine Person oder eine Sache genau ist.
+X: Ein Verb bezeichnet einen Gegenstand, ein Lebewesen oder einen Begriff.
+X: Ein Verb ersetzt ein Nomen, damit man es nicht wiederholen muss.
+X: Ein Verb verbindet zwei Sätze oder zwei Satzteile miteinander.
+
+@de-005
+K: Der Infinitiv ist die Grundform des Verbs, zum Beispiel laufen.
+X: Der Infinitiv ist die Vergangenheitsform des Verbs, zum Beispiel lief.
+X: Der Infinitiv ist die Befehlsform des Verbs, zum Beispiel lauf schnell!
+X: Der Infinitiv ist die Mehrzahl eines Nomens, zum Beispiel die Läufe.
+X: Der Infinitiv ist die gesteigerte Form eines Adjektivs, etwa schneller.
+
+@de-006
+K: Der Satz „ich bin gelaufen“ steht im Perfekt.
+X: Der Satz „ich bin gelaufen“ steht im Präteritum.
+X: Der Satz „ich bin gelaufen“ steht im Plusquamperfekt.
+X: Der Satz „ich bin gelaufen“ steht im Präsens.
+X: Der Satz „ich bin gelaufen“ steht im Futur I.
+
+@de-007
+K: Man steigert Adjektive mit Positiv, Komparativ und Superlativ, etwa gut, besser, am besten.
+X: Man steigert Adjektive mit Positiv, Komparativ und Superlativ, etwa gut, guter, am gutesten.
+X: Man steigert Adjektive mit Nominativ, Dativ und Akkusativ, etwa schnell, schneller, am schnellsten.
+X: Man steigert Adjektive mit Präsens, Perfekt und Futur, etwa schnell, schneller, am schnellsten.
+X: Man steigert Adjektive mit Singular, Plural und Superlativ, etwa klein, kleiner, am kleinsten.
+
+@de-008
+K: Ein Pronomen steht stellvertretend für ein Nomen, zum Beispiel er, sie oder es.
+X: Ein Pronomen steht immer vor einem Nomen und zeigt sein Geschlecht an, zum Beispiel der.
+X: Ein Pronomen beschreibt die Art und Weise einer Handlung, zum Beispiel gern oder oft.
+X: Ein Pronomen verbindet zwei Hauptsätze miteinander, zum Beispiel und oder aber.
+X: Ein Pronomen bezeichnet eine Tätigkeit in der Grundform, zum Beispiel gehen.

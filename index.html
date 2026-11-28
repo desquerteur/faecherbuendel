@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fächerbündel</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="kopf">
+  <a href="#start" class="marke"><span class="marke-zeichen">◆</span> Fächerbündel</a>
+  <nav>
+    <a href="#start">Fächer</a>
+    <a href="#daten">Fortschritt &amp; Daten</a>
+  </nav>
+</header>
+<aside class="local-wrap" aria-label="Local lesson processing">
+<p id="local-offline" class="hinweis" hidden>For private uploads and AI settings, double-click Start-Faecherbuendel.cmd (Windows). The offline quiz still works here.</p>
+<details id="local-panel" hidden>
+  <summary>Add a lesson · AI settings</summary>
+  <p>Whisper runs on this computer. Local models keep lesson text here; cloud providers receive extracted text only after your confirmation. Generated content is never published.</p>
+  <div class="local-grid">
+  <form id="ai-settings">
+    <h2>1 · Choose your AI</h2>
+    <label for="ai-provider">Provider</label><select id="ai-provider"><option value="ollama">Ollama (local)</option><option value="lmstudio">LM Studio (local)</option><option value="claude">Claude API (paid)</option><option value="openai">OpenAI API (paid)</option></select>
+    <label for="ai-model">Model name</label><input id="ai-model" required maxlength="200" placeholder="Exact installed model or API model ID">
+    <label for="ai-endpoint">Local server URL (local models only)</label><input id="ai-endpoint" type="url" value="http://127.0.0.1:11434">
+    <label for="ai-key">API key</label><input id="ai-key" type="password" autocomplete="off">
+    <label class="local-check"><input id="ai-clear-key" type="checkbox"> Remove the saved key</label>
+    <label for="ai-mode">Study mode</label><select id="ai-mode"><option value="schule">School · regular tests</option><option value="uni">University · semester exam</option></select>
+    <button type="submit">Save AI settings</button>
+    <p class="hinweis">The key is stored in a local settings file, not Git or browser storage. Other programs running as you can read it. Use a restricted API key.</p>
+  </form>
+  <form id="lesson-upload">
+    <h2>2 · Add your material</h2>
+    <label for="lesson-subject">Subject</label><input id="lesson-subject" required maxlength="80" placeholder="e.g. DIC">
+    <label for="lesson-date">Lesson date</label><input id="lesson-date" type="date" required>
+    <div id="lesson-drop" class="local-drop"><label for="lesson-files">Drop files here or choose files</label><input id="lesson-files" type="file" multiple required accept=".wav,.mp3,.m4a,.ogg,.flac,.webm,.mp4,.pdf,.ppt,.pptx,.docx,.txt,.md"><p>Audio, PDF, slides and notes · max. 512 MB per file. Each file becomes a separate lesson. Legacy PPT needs LibreOffice; scanned PDFs need OCR first.</p></div>
+    <label class="local-check"><input id="cloud-consent" type="checkbox"> I allow sending extracted text to my selected cloud AI provider (API charges may apply).</label>
+    <button id="upload-button" type="submit">Process locally</button>
+    <p class="hinweis">Record only with permission. AI output can be wrong; review it before learning. A long recording on CPU can take several hours.</p>
+  </form>
+  </div>
+  <p id="local-status" role="status" aria-live="polite"></p>
+  <h2>Your private lessons</h2><ul id="local-jobs"></ul>
+  <details id="local-result-details"><summary>Read result</summary><pre id="local-result"></pre></details>
+  <p class="hinweis">Private data folder: <code id="local-data-dir"></code></p>
+</details>
+</aside>
+<main id="app"><p class="hinweis">Lade Fragen …</p></main>
+<footer class="fuss">Fortschritt wird nur in diesem Browser gespeichert. Sicherung unter „Fortschritt &amp; Daten“.</footer>
+
+<!-- Einstellungen (Ränge, Stufennamen, Texte) und Liste der Fach-Dateien.
+     Neues Fach: Datei in daten/ erzeugen (Generator) und in daten/faecher.js eintragen. -->
+<script src="daten/einstellungen.js"></script>
+<script src="daten/faecher.js"></script>
+<script src="app.js"></script>
+<script src="local.js"></script>
+</body>
+</html>

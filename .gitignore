@@ -1,0 +1,24 @@
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/
+# Rohunterlagen nie einchecken (Mitschriften, Fotos, Skripten, Aufnahmen):
+unterlagen/
+privat/
+*.local.*
+# Pipeline (local only)
+pipeline/.venv/
+pipeline/pipeline.log
+pipeline/.watch.lock
+pipeline/__pycache__/
+.venv/
+.faecherbuendel/
+user-data/
+*.wav
+*.mp3
+*.m4a
+*.mp4
+*.pdf
+*.ppt
+*.pptx
+*.docx

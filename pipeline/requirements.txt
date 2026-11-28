@@ -1,0 +1,9 @@
+faster-whisper==1.2.1
+# 4.9.0 hangs on this Intel Windows CPU. 4.6.3 also removes the old pkg_resources dependency.
+ctranslate2==4.6.3
+# Keep build tooling patched; old setuptools pins have known security advisories.
+setuptools>=84.1.0
+python-docx
+pypdf>=5,<7
+python-pptx>=1,<2
+imageio-ffmpeg>=0.6,<0.7

@@ -1,0 +1,75 @@
+{
+ "id": "bsp-eroerterung",
+ "titel": "Aufbau einer Erörterung",
+ "gruppe": "Textsorten",
+ "kurz": "Einleitung, Hauptteil mit Argumenten, Schluss mit eigener Meinung.",
+ "quelle": "Beispielinhalt der Vorlage, eigene Ausarbeitung",
+ "einleitung": "Eine **Erörterung** setzt sich mit einer Streitfrage auseinander. Man sammelt Argumente, ordnet sie und kommt am Ende zu einer begründeten eigenen Meinung.",
+ "aufbau": [
+  { "ebene": "Einleitung", "punkte": [
+   { "t": "Hinführung zum Thema", "d": "Ein aktueller Anlass, ein Erlebnis oder eine Frage weckt Interesse." },
+   { "t": "Streitfrage nennen", "d": "Die Frage, um die es geht, klar formulieren." } ] },
+  { "ebene": "Hauptteil", "punkte": [
+   { "t": "Argumente dafür und dagegen", "d": "Jedes Argument besteht aus Behauptung, Begründung und Beispiel." },
+   { "t": "Steigerung", "d": "Das stärkste Argument steht am Ende des Hauptteils." } ] },
+  { "ebene": "Schluss", "punkte": [
+   { "t": "Eigene Meinung", "d": "Begründet Stellung nehmen, ohne neue Argumente einzuführen." },
+   { "t": "Ausblick", "d": "Ein Wunsch, ein Vorschlag oder eine offene Frage zum Abschluss." } ] }
+ ],
+ "gesetz": [
+  { "norm": "Merksatz", "text": "Ein Argument besteht aus einer Behauptung, einer Begründung und einem Beispiel.", "woertlich": true }
+ ],
+ "definitionen": [
+  { "begriff": "Behauptung", "text": "Die Aussage, die man vertritt, zum Beispiel: Handys sollten in der Pause erlaubt sein." },
+  { "begriff": "Begründung", "text": "Warum die Behauptung stimmt, meist mit „weil“ eingeleitet." },
+  { "begriff": "Beispiel", "text": "Ein konkreter Fall, der die Begründung anschaulich macht." }
+ ],
+ "formulierung": [
+  "Ein wichtiges Argument dafür ist, dass …",
+  "Dagegen spricht allerdings, dass …",
+  "Zusammenfassend bin ich der Meinung, dass …"
+ ],
+ "einordnen": {
+  "aufgabe": "In welchen Teil der Erörterung gehört das?",
+  "ebenen": ["Einleitung", "Hauptteil", "Schluss"],
+  "hinweis": "Ordne jeden Baustein dem richtigen Teil der Erörterung zu.",
+  "merkmale": [
+   { "t": "Streitfrage nennen", "e": 0, "d": "Die Streitfrage steht am Anfang, damit klar ist, worum es geht." },
+   { "t": "Aktueller Anlass als Hinführung", "e": 0, "d": "Die Hinführung weckt Interesse und gehört in die Einleitung." },
+   { "t": "Argument mit Begründung und Beispiel", "e": 1, "d": "Argumente bilden den Hauptteil." },
+   { "t": "Das stärkste Argument", "e": 1, "d": "Das stärkste Argument steht am Ende des Hauptteils." },
+   { "t": "Begründete eigene Meinung", "e": 2, "d": "Die eigene Meinung steht im Schluss." },
+   { "t": "Ausblick oder Wunsch", "e": 2, "d": "Ein Ausblick rundet den Schluss ab." }
+  ]
+ },
+ "wortlaut": {
+  "norm": "Merksatz",
+  "hinweis": "Ergänze den Merksatz mit dem genauen Wort.",
+  "luecken": [
+   { "vor": "Ein Argument besteht aus einer", "loesung": "Behauptung", "optionen": ["Behauptung", "Einleitung", "Meinung"], "nach": ", einer Begründung und einem Beispiel.", "erklaerung": "Zuerst kommt die Behauptung, die man vertritt." },
+   { "vor": "Ein Argument besteht aus einer Behauptung, einer", "loesung": "Begründung", "optionen": ["Begründung", "Zusammenfassung", "Frage"], "nach": "und einem Beispiel.", "erklaerung": "Die Begründung erklärt, warum die Behauptung stimmt." },
+   { "vor": "Ein Argument besteht aus einer Behauptung, einer Begründung und einem", "loesung": "Beispiel", "optionen": ["Beispiel", "Ausblick", "Zitat"], "nach": ".", "erklaerung": "Das Beispiel macht die Begründung anschaulich." }
+  ]
+ },
+ "fall": {
+  "titel": "Handys in der Pause?",
+  "hinweis": "Baue Schritt für Schritt eine kurze Erörterung auf.",
+  "sachverhalt": "Die Schule überlegt, Handys in den Pausen zu verbieten. Du sollst eine kurze Erörterung zur Frage schreiben: **Sollen Handys in der Pause erlaubt sein?**",
+  "frage_hin": "Wähle in jedem Schritt die beste Formulierung.",
+  "schritte": [
+   { "frage": "Wie beginnst du die Einleitung?", "optionen": [
+    { "t": "An unserer Schule wird gerade diskutiert, ob Handys in der Pause verboten werden sollen.", "richtig": true },
+    { "t": "Handys sind super und deshalb sollten sie immer erlaubt sein.", "tag": "meinung-zu-frueh", "d": "Die eigene Meinung gehört in den Schluss, nicht an den Anfang." },
+    { "t": "Das erste Handy wurde vor über fünfzig Jahren erfunden.", "tag": "thema-verfehlt", "d": "Das hat mit der Streitfrage nichts zu tun." } ] },
+   { "frage": "Welcher Satz ist ein vollständiges Argument?", "optionen": [
+    { "t": "Handys sollten erlaubt sein, weil man in Notfällen die Eltern erreichen kann, zum Beispiel wenn man krank wird.", "richtig": true },
+    { "t": "Handys sollten erlaubt sein, weil das eben so ist.", "tag": "unbegruendet", "d": "Die Begründung erklärt nichts und ein Beispiel fehlt." },
+    { "t": "Handys sollten erlaubt sein.", "tag": "nur-behauptung", "d": "Das ist nur eine Behauptung, Begründung und Beispiel fehlen." } ] },
+   { "frage": "Wie formulierst du den Schluss?", "optionen": [
+    { "t": "Zusammenfassend bin ich der Meinung, dass Handys mit klaren Regeln erlaubt sein sollten.", "richtig": true },
+    { "t": "Außerdem kann man mit dem Handy auch Musik hören.", "tag": "neues-argument", "d": "Im Schluss kommen keine neuen Argumente mehr." },
+    { "t": "Das war meine Erörterung, danke fürs Lesen.", "tag": "umgangssprache", "d": "Das ist kein inhaltlicher Schluss und klingt zu umgangssprachlich." } ] }
+  ],
+  "loesung": "**Einleitung:** An unserer Schule wird diskutiert, ob Handys in der Pause verboten werden sollen.\n\n**Hauptteil:** Dagegen spricht, dass viele in der Pause nur noch auf den Bildschirm schauen, zum Beispiel statt miteinander zu reden. Dafür spricht, dass man in Notfällen die Eltern erreichen kann, zum Beispiel wenn man krank wird.\n\n**Schluss:** Zusammenfassend bin ich der Meinung, dass Handys mit klaren Regeln erlaubt sein sollten. Vielleicht kann die Klasse diese Regeln gemeinsam festlegen."
+ }
+}
