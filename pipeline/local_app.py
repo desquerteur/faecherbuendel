@@ -130,7 +130,7 @@ def complete(cfg: dict, prompt: str) -> str:
         return result["choices"][0]["message"]["content"]
     except urllib.error.HTTPError as e:
         # Provider response bodies can contain sensitive prompts/credentials. Do not log them.
-        raise ValueError(f"AI provider returned HTTP {e.code}. Check model, key and quota.") from None
+        raise ValueError(f"AI provider returned HTTP {e.code}. Check model, key, quota and context-window size; split long lessons if needed.") from None
     except (urllib.error.URLError, TimeoutError):
         raise ValueError("AI provider is unreachable or timed out. Check the local model server or connection.") from None
 

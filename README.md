@@ -41,6 +41,10 @@ can take hours. The app downloads Large v3, not the smaller turbo model.
 
 Local model software and a chat model need to be installed separately. An embedding
 model cannot generate summaries. Start its local API server before uploading.
+Load the model with a context window large enough for the lesson **and** the answer
+(for example, 32,768 tokens for longer notes, if your model and RAM support it).
+A small context window can cause HTTP 400; split the source or reload the model
+with a larger window. The app does not silently truncate your lesson.
 The app does not download a chat model, create a subscription or make a paid test
 request when settings are saved. A Claude/ChatGPT subscription is not an API key.
 Check API pricing/quotas with your provider before enabling cloud processing.
