@@ -7,6 +7,5 @@ PYTHON="${PYTHON:-python3}"
 if [ ! -x pipeline/.venv/bin/python ]; then
   "$PYTHON" -m venv pipeline/.venv
 fi
-pipeline/.venv/bin/python -m pip install -r pipeline/requirements.txt
-pipeline/.venv/bin/python pipeline/prepare.py
+# The stdlib server opens first. Downloads require consent in Settings.
 exec pipeline/.venv/bin/python pipeline/local_app.py

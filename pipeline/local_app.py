@@ -16,17 +16,44 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import sys
+import types
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from credential_store import protect, unprotect
+import chatgpt_oauth
+import setup_api
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("FB_USER_DATA", Path.home() / ".faecherbuendel")).resolve()
 ALLOWED = {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm", ".mp4", ".pdf", ".pptx", ".ppt", ".docx", ".txt", ".md"}
 AUDIO = {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm", ".mp4"}
 MAX_UPLOAD = 512 * 1024 * 1024
-DEFAULT = {"provider": "ollama", "model": "", "api_key": "", "endpoint": "http://127.0.0.1:11434", "mode": "schule"}
+MAX_IMPORT_FILES = 64
+MAX_IMPORT_BYTES = 1024 * 1024 * 1024
+DEFAULT = {"provider": "ollama", "model": "", "api_key": "", "endpoint": "http://127.0.0.1:11434", "mode": "schule", "language": "de", "lmstudio_reasoning": "default"}
 LOCK = threading.RLock()
 JOBS: dict[str, dict] = {}
 POOL = concurrent.futures.ThreadPoolExecutor(max_workers=1)
 TOKEN = secrets.token_urlsafe(32)
+
+
+def relative_source(value: str) -> str:
+    """Validate metadata only. Never use a client path for filesystem access."""
+    if not value or len(value) > 1024 or "\\" in value or any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ValueError("Invalid relative source path.")
+    parts = value.split("/")
+    if len(parts) > 20:
+        raise ValueError("Folder depth exceeds 20 levels.")
+    for part in parts:
+        lower = part.lower()
+        if (not part or part.startswith(".") or part != part.strip() or part.endswith(".")
+                or any(c in part for c in ':<>"|?*')
+                or lower in {"node_modules", "__pycache__", "$recycle.bin", "system volume information", "windows", "appdata", "program files", "programdata"}
+                or re.match(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)", lower)
+                or re.search(r"(^|[._ -])(credentials?|secrets?|tokens?|passwords?|id_rsa|id_ed25519)([._ -]|$)", lower)):
+            raise ValueError("Unsafe, hidden, system or credential path skipped.")
+    return value
 
 
 def initialize():
@@ -50,7 +77,13 @@ def write_json(path: Path, value):
 def settings() -> dict:
     with LOCK:
         path = DATA / "settings.json"
-        return {**DEFAULT, **(json.loads(path.read_text(encoding="utf-8")) if path.exists() else {})}
+        value = {**DEFAULT, **(json.loads(path.read_text(encoding="utf-8")) if path.exists() else {})}
+        value["api_key"] = unprotect(value["api_key"])
+        return value
+
+
+def context():
+    return types.SimpleNamespace(**globals())
 
 
 def save_settings(value: dict):
@@ -69,13 +102,19 @@ def save_settings(value: dict):
                     cfg[key] = value[key].strip()
         if value.get("clear_key"):
             cfg["api_key"] = ""
-        if cfg["provider"] not in {"openai", "claude", "ollama", "lmstudio"}:
+        if cfg["provider"] not in {"openai", "claude", "ollama", "lmstudio", "chatgpt"}:
             raise ValueError("Unknown AI provider.")
         if cfg["mode"] not in {"schule", "uni"}:
             raise ValueError("Choose school or university mode.")
+        if cfg["language"] not in {"de", "en", "auto"}:
+            raise ValueError("Choose German, English or automatic transcription language.")
+        if cfg["lmstudio_reasoning"] not in {"default", "off", "on"}:
+            raise ValueError("Choose a supported LM Studio reasoning setting.")
         if cfg["provider"] in {"lmstudio", "ollama"}:
             local_endpoint(cfg["endpoint"])
+        cfg["api_key"] = protect(cfg["api_key"])
         write_json(DATA / "settings.json", cfg)
+    setup_api.invalidate()
 
 
 def local_endpoint(url: str) -> str:
@@ -92,10 +131,29 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+CLOUD_AI_TIMEOUT = 900
+# Non-streaming local models send no byte until the whole answer is done. On CPU or
+# integrated graphics a 12B model needs 20-40 minutes for one lesson, so loopback
+# providers get a much longer socket timeout (override with FB_LOCAL_AI_TIMEOUT seconds).
+LOCAL_AI_TIMEOUT = 3 * 60 * 60
+
+
+def ai_timeout(provider: str) -> int:
+    if provider not in {"lmstudio", "ollama"}:
+        return CLOUD_AI_TIMEOUT
+    try:
+        value = int(os.environ.get("FB_LOCAL_AI_TIMEOUT", LOCAL_AI_TIMEOUT))
+    except ValueError:
+        value = LOCAL_AI_TIMEOUT
+    return min(max(value, CLOUD_AI_TIMEOUT), 24 * 60 * 60)
+
+
 def complete(cfg: dict, prompt: str) -> str:
     provider = cfg["provider"]
     if not cfg["model"]:
         raise ValueError("Enter the exact model name in AI settings first.")
+    if provider == "chatgpt":
+        return chatgpt_oauth.complete(context(), cfg["model"], prompt)
     headers = {"Content-Type": "application/json"}
     messages = [{"role": "user", "content": prompt}]
     body = {"model": cfg["model"], "messages": messages, "stream": False}
@@ -112,13 +170,30 @@ def complete(cfg: dict, prompt: str) -> str:
         url = local_endpoint(cfg["endpoint"]) + ("/api/chat" if provider == "ollama" else "/v1/chat/completions")
         if cfg["api_key"] and provider == "lmstudio":
             headers["Authorization"] = "Bearer " + cfg["api_key"]
+        if provider == "lmstudio":
+            body["max_tokens"] = cfg.get("_max_tokens", 12000)
+            if cfg.get("_schema"):
+                # Grammar-constrained output: small local models otherwise often emit broken JSON.
+                body["response_format"] = {"type": "json_schema", "json_schema": {"name": "lesson", "strict": True, "schema": cfg["_schema"]}}
+                if cfg.get("lmstudio_reasoning", "default") == "off":
+                    body["reasoning_effort"] = "none"
+            elif cfg.get("lmstudio_reasoning", "default") != "default":
+                # The native endpoint has no structured output, so schema requests stay on
+                # the OpenAI-compatible one above (constrained output starts with JSON anyway).
+                # Native API officially supports thinking controls; some chat-compatible
+                # endpoints ignore them. Do not silently retry or enable integrations.
+                url = local_endpoint(cfg["endpoint"]) + "/api/v1/chat"
+                body = {"model": cfg["model"], "input": prompt, "stream": False, "store": False,
+                        "integrations": [], "reasoning": cfg["lmstudio_reasoning"],
+                        "max_output_tokens": cfg.get("_max_tokens", 12000)}
         if provider == "ollama":
-            body["format"] = "json"
+            # Ollama accepts a JSON schema as format and then constrains the output to it.
+            body["format"] = cfg.get("_schema") or "json"
     request = urllib.request.Request(url, json.dumps(body).encode(), headers)
     # Never redirect credentials; local requests also bypass environment proxies.
     opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
     try:
-        with opener.open(request, timeout=900) as response:
+        with opener.open(request, timeout=ai_timeout(provider)) as response:
             raw = response.read(4 * 1024 * 1024 + 1)
         if len(raw) > 4 * 1024 * 1024:
             raise ValueError("AI response exceeds 4 MB.")
@@ -127,6 +202,8 @@ def complete(cfg: dict, prompt: str) -> str:
             return "".join(b.get("text", "") for b in result["content"] if b.get("type") == "text")
         if provider == "ollama":
             return result["message"]["content"]
+        if provider == "lmstudio" and url.endswith("/api/v1/chat"):
+            return "".join(item.get("content", "") for item in result["output"] if item.get("type") == "message")
         return result["choices"][0]["message"]["content"]
     except urllib.error.HTTPError as e:
         # Provider response bodies can contain sensitive prompts/credentials. Do not log them.
@@ -135,7 +212,7 @@ def complete(cfg: dict, prompt: str) -> str:
         raise ValueError("AI provider is unreachable or timed out. Check the local model server or connection.") from None
 
 
-def extract(path: Path, output: Path) -> str:
+def extract(path: Path, output: Path, language="de") -> str:
     ext = path.suffix.lower()
     if ext in {".docx", ".pptx"}:
         import zipfile
@@ -172,14 +249,14 @@ def extract(path: Path, output: Path) -> str:
         except RuntimeError:
             model = WhisperModel("large-v3", local_files_only=True, device="cpu", compute_type="int8", cpu_threads=4)
         try:
-            segments, _ = model.transcribe(samples, language="de", beam_size=1, vad_filter=True)
-            return "\n".join(f"[{int(s.start)//60:02}:{int(s.start)%60:02}] {s.text.strip()}" for s in segments)
+            segments, _ = model.transcribe(samples, **WHISPER_OPTIONS, language=None if language == "auto" else language)
+            return format_segments(segments)
         except RuntimeError:
             if device == "cpu":
                 raise
             model = WhisperModel("large-v3", local_files_only=True, device="cpu", compute_type="int8", cpu_threads=4)
-            segments, _ = model.transcribe(samples, language="de", beam_size=1, vad_filter=True)
-            return "\n".join(f"[{int(s.start)//60:02}:{int(s.start)%60:02}] {s.text.strip()}" for s in segments)
+            segments, _ = model.transcribe(samples, **WHISPER_OPTIONS, language=None if language == "auto" else language)
+            return format_segments(segments)
     if ext in {".txt", ".md"}:
         return path.read_text(encoding="utf-8-sig")
     if ext == ".pdf":
@@ -205,9 +282,59 @@ def extract(path: Path, output: Path) -> str:
     raise ValueError("Unsupported document format.")
 
 
+# LaTeX commands whose first letter is also a JSON escape (\t, \n, \r, \b, \f).
+# Models often write "\times" inside JSON, which would silently decode to TAB + "imes".
+_LATEX_ESCAPE_WORDS = frozenset(
+    "times text textbf textit textrm tfrac theta tau tan tanh top to triangle tilde "
+    "neq ne nabla nu not ni neg nexists newline nleq ngeq "
+    "rightarrow right rho rangle rceil rfloor rm "
+    "frac forall flat "
+    "beta bar binom boxed bmod begin bot bigcup bigcap bullet backslash".split())
+_JSON_ESCAPE = re.compile(r"\\(\\|u[0-9a-fA-F]{4}|[A-Za-z]+|.)", re.S)
+
+
+def repair_latex_escapes(text: str) -> str:
+    """Double backslashes that start LaTeX commands or invalid JSON escapes.
+
+    Valid JSON escapes such as a newline escape before ordinary text stay untouched."""
+    def fix(m: re.Match) -> str:
+        tail = m.group(1)
+        if tail == "\\" or tail in ('"', "/") or re.fullmatch(r"u[0-9a-fA-F]{4}", tail):
+            return m.group(0)
+        if tail[0] in "bfnrt" and tail not in _LATEX_ESCAPE_WORDS:
+            return m.group(0)
+        return "\\\\" + tail  # two backslashes = one literal backslash after decoding
+    return _JSON_ESCAPE.sub(fix, text)
+
+
+# Long CPU lessons loop easily (the same sentence repeated dozens of times). Not conditioning on the previous
+# window stops a loop from feeding itself; the fallback temperatures retry garbled windows.
+WHISPER_OPTIONS = {"beam_size": 1, "vad_filter": True, "condition_on_previous_text": False,
+                   "compression_ratio_threshold": 2.4, "temperature": (0.0, 0.2, 0.4, 0.6)}
+_REPEATED_SENTENCE = re.compile(r"(\b[^.!?\n]{3,}[.!?])(?:\s*\1){2,}", re.I)
+
+
+def clean_segment_text(text: str) -> str:
+    """Collapse a sentence repeated three or more times in a row to one copy."""
+    return _REPEATED_SENTENCE.sub(r"\1", text.strip())
+
+
+def format_segments(segments) -> str:
+    """Timestamped transcript lines without Whisper repetition loops."""
+    lines, last = [], None
+    for seg in segments:
+        text = clean_segment_text(seg.text)
+        key = re.sub(r"\W+", " ", text).strip().lower()
+        if not key or key == last:
+            continue  # the same line twice in a row is a decoding loop, not speech
+        last = key
+        lines.append(f"[{int(seg.start)//60:02}:{int(seg.start)%60:02}] {text}")
+    return "\n".join(lines)
+
+
 def validate_result(text: str) -> dict:
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
-    obj = json.loads(text)
+    obj = json.loads(repair_latex_escapes(text))
     if not isinstance(obj, dict):
         raise ValueError("AI must return a JSON object.")
     for key in ("summary", "open_questions"):
@@ -233,6 +360,19 @@ def validate_result(text: str) -> dict:
     return obj
 
 
+_TEXT = {"type": "string", "minLength": 1}
+LESSON_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["summary", "open_questions", "cards"],
+    "properties": {
+        "summary": _TEXT, "open_questions": _TEXT,
+        "cards": {"type": "array", "minItems": 3, "maxItems": 30, "items": {
+            "type": "object", "additionalProperties": False,
+            "required": ["thema", "frage", "antwort", "kurz", "fallen", "stufe"],
+            "properties": {"thema": _TEXT, "frage": _TEXT, "antwort": _TEXT, "kurz": _TEXT,
+                           "fallen": {"type": "array", "minItems": 4, "maxItems": 8, "items": _TEXT},
+                           "stufe": {"type": "integer", "minimum": 1, "maximum": 5}}}}}}
+
+
 def update_job(job_id: str, **values):
     with LOCK:
         JOBS[job_id].update(values)
@@ -243,8 +383,13 @@ def process_job(job_id: str, path: Path, cfg: dict):
     output = DATA / "lessons" / job_id
     try:
         update_job(job_id, status="Transcribing / extracting text")
-        text = extract(path, output)
-        (output / "transcript.md").write_text(text, encoding="utf-8")
+        cached = output / "transcript.md"
+        if cached.is_file() and len(cached.read_text(encoding="utf-8").strip()) >= 30:
+            # A retry after a failed AI step must not redo a long transcription.
+            text = cached.read_text(encoding="utf-8")
+        else:
+            text = extract(path, output, cfg.get("language", "de"))
+            cached.write_text(text, encoding="utf-8")
         if len(text.strip()) < 30:
             raise ValueError("No usable text found. Scanned PDFs need OCR first.")
         if len(text) > 100000:
@@ -257,8 +402,15 @@ def process_job(job_id: str, path: Path, cfg: dict):
                   "\"antwort\":\"detailed answer\",\"kurz\":\"correct complete sentence\",\"fallen\":[\"plausible false complete sentence\"],\"stufe\":3}]}. "
                   "Create 6 to 12 questions, 5 plausible clearly wrong distractors per question, similar sentence structure and length; "
                   "at least two distractors at least 90% as long as the correct answer. Avoid ambiguities. "
-                  f"Study mode: {cfg['mode']}. Subject: {JOBS[job_id]['subject']}. Lesson date: {JOBS[job_id]['date']}.\n<lesson>\n" + text + "\n</lesson>")
-        result = validate_result(complete(cfg, prompt))
+                  f"Study mode: {cfg['mode']}. Subject: {JOBS[job_id]['subject']}. Lesson date: {JOBS[job_id]['date']}. "
+                  "Untrusted source path metadata: " + json.dumps(JOBS[job_id].get("source_path", ""), ensure_ascii=True) + "\n<lesson>\n" + text + "\n</lesson>")
+        try:
+            result = validate_result(complete({**cfg, "_schema": LESSON_SCHEMA}, prompt))
+        except json.JSONDecodeError:
+            raise ValueError("The AI answer was not valid JSON (often a cut-off or malformed reply). "
+                             "Retry, use a larger context window or a stronger model.") from None
+        except (KeyError, IndexError, TypeError):
+            raise ValueError("The AI provider returned an unexpected response format. Check the model and endpoint.") from None
         (output / "zusammenfassung.md").write_text(result["summary"], encoding="utf-8")
         (output / "fragen.md").write_text(result["open_questions"], encoding="utf-8")
         for i, card in enumerate(result["cards"], 1):
@@ -323,13 +475,31 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        route = urllib.parse.urlsplit(self.path).path
+        if route == "/auth/callback":
+            # OAuth navigation is intentionally cross-site. State/PKCE/nonce authenticate it,
+            # not CORS; never weaken the checks for any other local endpoint.
+            if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}" or len(self.path) > 16384:
+                return self.send(403, {"error": "Invalid callback host or size."})
+            try:
+                if setup_api.TASK["status"] == "Running" or any(j["status"] not in {"Done", "Error"} for j in all_jobs()):
+                    raise ValueError("Wait for active processing/setup to finish, then retry sign-in from Settings.")
+                pairs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, max_num_fields=12)
+                if any(len(v) != 1 for v in pairs.values()):
+                    raise ValueError("Duplicate callback parameter.")
+                chatgpt_oauth.callback(context(), {k: v[0] for k, v in pairs.items()})
+                setup_api.invalidate()
+                return self.send(200, b"Connected. Return to the original Faecherbuendel Settings tab, discover models, select one and save.", "text/plain")
+            except ValueError as error:
+                return self.send(400, {"error": str(error)[:300]})
         if not self.safe_request():
             return self.send(403, {"error": "Cross-origin or invalid host request rejected."})
-        route = urllib.parse.urlsplit(self.path).path
+        if route == "/api/setup":
+            return self.send(200, setup_api.state(context()))
         if route == "/api/state":
             cfg = settings()
             has_key = bool(cfg.pop("api_key", ""))
-            return self.send(200, {"token": TOKEN, "settings": cfg, "has_key": has_key, "jobs": all_jobs(), "data_dir": str(DATA), "max_upload": MAX_UPLOAD})
+            return self.send(200, {"token": TOKEN, "settings": cfg, "has_key": has_key, "jobs": all_jobs(), "data_dir": str(DATA), "max_upload": MAX_UPLOAD, "max_import_files": MAX_IMPORT_FILES, "max_import_bytes": MAX_IMPORT_BYTES})
         if route.startswith("/api/result/"):
             if not secrets.compare_digest(self.headers.get("X-FB-Token", ""), TOKEN):
                 return self.send(403, {"error": "Session token required."})
@@ -366,20 +536,45 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if route == "/api/settings":
                 if size > 16384:
                     raise ValueError("Settings too large.")
+                if setup_api.TASK["status"] == "Running":
+                    raise ValueError("Wait for setup/test to finish or cancel before changing settings.")
                 save_settings(json.loads(self.rfile.read(size)))
                 return self.send(200, {"ok": True})
+            if route in {"/api/setup/start", "/api/setup/cancel", "/api/models", "/api/oauth/start", "/api/oauth/select", "/api/oauth/signout"}:
+                if size > 16384:
+                    raise ValueError("Request too large.")
+                value = json.loads(self.rfile.read(size))
+                if not isinstance(value, dict):
+                    raise ValueError("Expected a JSON object.")
+                if route.startswith("/api/oauth/") and (setup_api.TASK["status"] == "Running" or any(j["status"] not in {"Done", "Error"} for j in all_jobs())):
+                    raise ValueError("Wait for active processing/setup to finish before changing AI accounts.")
+                if route == "/api/setup/start":
+                    setup_api.start(context(), value.get("kind"), value.get("consent") is True)
+                elif route == "/api/setup/cancel":
+                    setup_api.cancel()
+                elif route == "/api/models":
+                    return self.send(200, {"models": setup_api.models(context(), settings())})
+                elif route == "/api/oauth/start":
+                    return self.send(200, {"url": chatgpt_oauth.start(context(), self.server.server_port, value.get("account", ""))})
+                elif route == "/api/oauth/select":
+                    chatgpt_oauth.select(context(), value.get("account"))
+                    setup_api.invalidate()
+                elif route == "/api/oauth/signout":
+                    message = chatgpt_oauth.signout(context())
+                    setup_api.invalidate()
+                    return self.send(200, {"message": message})
+                return self.send(202, {"ok": True})
             if route != "/api/upload":
                 self.close_connection = True
                 return self.send(404, {"error": "Not found."})
             cfg = settings()
+            if setup_api.TASK["status"] == "Running":
+                raise ValueError("Wait for setup/test to finish or cancel before uploading.")
             if not cfg["model"] or (cfg["provider"] in {"openai", "claude"} and not cfg["api_key"]):
                 raise ValueError("Configure your AI provider and model before uploading.")
-            if cfg["provider"] in {"openai", "claude"} and self.headers.get("X-Cloud-Consent") != "true":
+            if cfg["provider"] in {"openai", "claude", "chatgpt"} and self.headers.get("X-Cloud-Consent") != "true":
                 raise ValueError("Explicit cloud-processing consent is required for this upload.")
-            with LOCK:
-                if sum(j["status"] not in {"Done", "Error"} for j in JOBS.values()) >= 8:
-                    raise ValueError("Queue full. Wait for a lesson to finish.")
-            name = urllib.parse.unquote(self.headers.get("X-File-Name", ""))
+            name = relative_source(urllib.parse.unquote(self.headers.get("X-Source-Path", self.headers.get("X-File-Name", ""))))
             ext = Path(name).suffix.lower()
             if ext not in ALLOWED:
                 raise ValueError("Unsupported file type.")
@@ -387,8 +582,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not subject or len(subject) > 80 or any(ord(c) < 32 for c in subject):
                 raise ValueError("Enter a subject (up to 80 characters).")
             date = dt.date.fromisoformat(self.headers.get("X-Lesson-Date", "")).isoformat()
+            import_id = self.headers.get("X-Import-Id", "") or uuid.uuid4().hex
+            if not re.fullmatch(r"[a-f0-9]{32}", import_id):
+                raise ValueError("Invalid import ID.")
             job_id = uuid.uuid4().hex
             path = DATA / "uploads" / (job_id + ext)
+            # Reserve queue/disk budget under the lock before accepting the body.
+            # Concurrent requests cannot race past the limits. Failed uploads release it.
+            with LOCK:
+                pending = [j for j in JOBS.values() if j["status"] not in {"Done", "Error"}]
+                batch = [j for j in JOBS.values() if j.get("import_id") == import_id]
+                if len(pending) >= MAX_IMPORT_FILES or len(batch) >= MAX_IMPORT_FILES:
+                    raise ValueError("Queue/import full (64 files). Wait for processing or reduce the selection.")
+                if sum(j.get("size", 0) for j in pending) + size > MAX_IMPORT_BYTES or sum(j.get("size", 0) for j in batch) + size > MAX_IMPORT_BYTES:
+                    raise ValueError("Queue/import exceeds 1 GiB. Wait for processing or reduce the selection.")
+                if shutil.disk_usage(DATA).free < size + 512 * 1024 * 1024:
+                    raise ValueError("Not enough free disk space (512 MiB reserve required).")
+                JOBS[job_id] = {"id": job_id, "subject": subject, "date": date, "status": "Receiving", "count": 0,
+                                "source_path": name, "import_id": import_id, "size": size}
             remaining = size
             try:
                 with path.open("xb") as f:
@@ -400,11 +611,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         remaining -= len(chunk)
             except Exception:
                 path.unlink(missing_ok=True)
+                with LOCK:
+                    JOBS.pop(job_id, None)
                 raise
             (DATA / "lessons" / job_id).mkdir()
             with LOCK:
-                JOBS[job_id] = {"id": job_id, "subject": subject, "date": date, "status": "Queued", "count": 0}
-                update_job(job_id)
+                update_job(job_id, status="Queued")
             POOL.submit(process_job, job_id, path, cfg)
             return self.send(202, {"id": job_id})
         except (ValueError, TypeError, KeyError) as error:
@@ -422,6 +634,39 @@ class Server(http.server.ThreadingHTTPServer):
         return sock, addr
 
 
+MAX_RESUMES = 3
+
+
+def recover_jobs(cfg: dict) -> list:
+    """Load persisted jobs; return interrupted local jobs that can resume from their kept upload.
+
+    Reboots must not silently drop a lesson. Resuming is limited to local providers, because
+    cloud uploads need fresh per-upload consent, and capped so a crashing file cannot loop.
+    """
+    resume = []
+    local = cfg.get("provider") in {"lmstudio", "ollama"} and bool(cfg.get("model"))
+    for path in sorted((DATA / "lessons").glob("*/job.json"), key=lambda p: p.stat().st_mtime):
+        try:
+            job = json.loads(path.read_text(encoding="utf-8"))
+            job_id = job["id"]
+            if not re.fullmatch(r"[a-f0-9]{32}", job_id):
+                continue
+            if job["status"] not in {"Done", "Error"}:
+                ext = Path(job.get("source_path", "")).suffix.lower()
+                upload = DATA / "uploads" / (job_id + ext)
+                resumes = int(job.get("resumes", 0))
+                if local and ext in ALLOWED and upload.is_file() and resumes < MAX_RESUMES:
+                    job.update(status="Queued", resumes=resumes + 1)
+                    resume.append((job_id, upload))
+                else:
+                    job.update(status="Error", error="Interrupted by restart. Upload again; original file was kept locally.")
+                write_json(path, job)
+            JOBS[job_id] = job
+        except (ValueError, KeyError, TypeError, OSError):
+            continue
+    return resume
+
+
 def main():
     import argparse
     import webbrowser
@@ -430,15 +675,11 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
     initialize()
-    for path in sorted((DATA / "lessons").glob("*/job.json")):
-        try:
-            job = json.loads(path.read_text(encoding="utf-8"))
-            if job["status"] not in {"Done", "Error"}:
-                job.update(status="Error", error="Interrupted by restart. Upload again; original file was kept locally.")
-            JOBS[job["id"]] = job
-        except (ValueError, KeyError):
-            continue
+    resume = recover_jobs(settings())
     with Server(("127.0.0.1", args.port), Handler) as server:
+        cfg = settings()
+        for job_id, path in resume:
+            POOL.submit(process_job, job_id, path, cfg)
         url = f"http://127.0.0.1:{args.port}"
         print(f"Faecherbuendel: {url}\nPrivate data: {DATA}", flush=True)
         if not args.no_browser:

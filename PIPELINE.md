@@ -1,7 +1,10 @@
 # Local ingestion architecture
 
 `Start-Faecherbuendel.cmd` → `pipeline/setup.ps1` → isolated Python environment →
-`pipeline/prepare.py` (ffmpeg + Whisper Large v3) → `pipeline/local_app.py` → browser.
+`pipeline/local_app.py` → browser Settings → explicit component-download consent →
+`pipeline/setup_worker.py` (dependencies, ffmpeg + Whisper Large v3).
+`pipeline/prepare.py` remains an explicit developer preparation command, not a
+silent first-launch download. `setup.ps1 -PrepareOnly` retains that developer path.
 
 `index.html` and `app.js` remain an offline, dependency-free quiz application.
 `local.js` progressively adds the upload/settings interface when the local API is present.
@@ -11,6 +14,13 @@
 1. Browser loads same-origin settings metadata and a random per-process request token.
 2. User saves a provider/model and uploads a file with its subject and lesson date.
 3. A streamed, size-limited upload receives a random UUID filename in the private data folder.
+   Recursive folder selection/drop first builds a local preview, never an upload.
+   Explicit processing sends validated relative source paths and an import ID as
+   metadata only. Server checks reject traversal/hidden/system/credential path names,
+   reserve the 64-file/1-GiB pending/import budget under a lock, and check free disk.
+   Distinct nested basenames cannot overwrite one another. Relative paths provide
+   model context and appear in the private lesson list. Browser-resolved symlinks
+   and Windows file attributes are not reliably inspectable; see README limitations.
 4. A single worker extracts document text or runs Whisper Large v3 locally.
 5. Extracted text is stored as `transcript.md`; only this text is sent to the selected AI.
 6. The model returns a JSON object, not tool calls or generated code. Required fields,
@@ -41,10 +51,56 @@ kept locally for troubleshooting; remove them from the private folder when no lo
 - File extension allowlist, 512 MB limit, bounded queue and Office expanded-size checks.
 - This is a single-user local service, not an authenticated multi-user hosting platform.
 
+## Unified Settings and setup API
+
+`GET /api/setup` exposes only authored status, component/cache presence and redacted
+OAuth account metadata. Token-protected POSTs under `/api/setup/` start/cancel fixed
+install, connection and readiness actions. `/api/models` lists models from a saved
+loopback server or the official ChatGPT API. No client-provided executable, arguments
+or destination paths are accepted. Pip uses isolated configuration and the fixed
+PyPI HTTPS index/requirements file. Setup runs in an owned process group; cancel
+terminates that group, keeps caches and ignores late success. Raw subprocess/provider
+output is not logged or displayed. Check missing dependencies/disk space before work.
+
+The stdlib server can start in a clean venv before packages are installed. Setup
+installs dependencies without restarting the server. A stage indicator remains
+indeterminate during downloads/inference; no made-up byte percentage. Readiness is
+session-local and conservative: model cache presence alone is not Ready.
+
+## Official ChatGPT OAuth
+
+The [OSS dynamic-client flow](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
+uses a stable host UUID, per-attempt random state/nonce/PKCE S256, a ten-minute pending
+attempt and a loopback callback on the active port. Only this callback accepts a
+cross-site navigation; the rest of the API keeps its Host/origin/session protections.
+Duplicate/missing/expired callback values are rejected; valid-state callbacks are
+one-use. Signed ID tokens are checked with the fixed official JWKS, RS256, issuer,
+audience, expiration, nonce and subject. A registered account's identity/client ID
+cannot silently change. Plan scope is required before inference.
+
+Issued registrations are separate; active accounts can be selected or reauthorized.
+Credentials use Windows DPAPI or Unix owner-only files. Refresh is serialized and
+rotating refresh/access tokens are written atomically. Sign-out retries revocation,
+clears tokens locally and reports unconfirmed remote revocation honestly. The app
+never pools accounts or bypasses limits. It requests no background AI access.
+
+Plan inference uses the [official Responses API](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
+with `store:false` and `stream:true`; interrupted/failed/incomplete streams are not
+accepted as complete results. Only `response.completed` makes a response successful.
+Account selection/sign-out is blocked during active lessons/setup. No copied
+first-party client ID or cached CLI credential is used. Eligibility and a real human
+authorization remain live checks, not claims based on mock OAuth tests.
+
+Claude organization OAuth is a different registered-operator/WIF integration, not
+a consumer subscription shortcut; it is documented but not enabled here.
+
 Provider adapters follow the official [Claude Messages API](https://platform.claude.com/docs/en/api/messages),
 [OpenAI Chat Completions API](https://developers.openai.com/api/reference/resources/chat),
 [Ollama chat API](https://docs.ollama.com/api/chat), and
 [LM Studio OpenAI-compatible API](https://lmstudio.ai/docs/developer/openai-compat).
+An explicit LM Studio thinking override uses its [native chat API](https://lmstudio.ai/docs/developer/rest/chat)
+with `store:false`, no integrations and a bounded output length. Model-default mode
+keeps the compatible API. The override is not sent to Claude/OpenAI/Ollama.
 
 ## Legacy installations
 

@@ -1,5 +1,5 @@
 # Double-click Start-Faecherbuendel.cmd. No manual config edits required.
-param([switch]$NoBrowser, [switch]$PrepareOnly)
+param([switch]$NoBrowser, [switch]$PrepareOnly, [ValidateRange(1024,65535)][int]$Port = 8765)
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $here
@@ -28,6 +28,7 @@ if (-not (Test-Path -LiteralPath $python)) {
     }
     Run-Checked $base @('-m', 'venv', (Join-Path $here '.venv'))
 }
+if ($PrepareOnly) {
 $marker = Join-Path $here '.venv\public-requirements.sha256'
 $hash = (Get-FileHash -LiteralPath (Join-Path $here 'requirements.txt') -Algorithm SHA256).Hash
 if (-not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -Raw).Trim() -ne $hash) {
@@ -38,18 +39,21 @@ if (-not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker 
 }
 Write-Host 'Preparing Whisper Large v3 (~3 GB on first launch). GPU is chosen automatically when usable; otherwise CPU.'
 Run-Checked $python @((Join-Path $here 'prepare.py'))
-if ($PrepareOnly) { Write-Host 'Preparation verified.'; exit 0 }
+Write-Host 'Preparation verified.'; exit 0
+}
 try {
-    $response = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8765/api/state' -TimeoutSec 2
+    $response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/api/state" -TimeoutSec 2
     $state = $response.Content | ConvertFrom-Json
     if ($state.token -and $state.data_dir) {
-        if (-not $NoBrowser) { Start-Process 'http://127.0.0.1:8765' }
+        if (-not $NoBrowser) { Start-Process "http://127.0.0.1:$Port" }
         exit 0
     }
 } catch { }
 $logRoot = Join-Path $env:USERPROFILE '.faecherbuendel'
 New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
 $serverArgs = @("`"$(Join-Path $here 'local_app.py')`"")
+$serverArgs += @('--port', "$Port")
 if ($NoBrowser) { $serverArgs += '--no-browser' }
 Start-Process -FilePath $python -ArgumentList $serverArgs -WorkingDirectory $root -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logRoot 'server.log') -RedirectStandardError (Join-Path $logRoot 'server-error.log')
 Write-Host 'Opening the local app. Personal files remain in your user data folder.'
+Write-Host 'Use Settings (gear) to connect AI and explicitly download/check Whisper and ffmpeg.'

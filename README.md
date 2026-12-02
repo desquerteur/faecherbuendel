@@ -11,14 +11,21 @@ App source is shareable; your recordings, transcripts, summaries, questions and 
 
 1. Download the repository ZIP, **extract it**, and double-click **Start-Faecherbuendel.cmd**.
 2. The launcher installs Python 3.12 if missing (using Windows App Installer/winget),
-   creates an isolated environment, installs document readers and bundled ffmpeg,
-   and downloads **Whisper Large v3** (~3 GB). Keep the installer window open until it finishes.
-   First launch requires internet and several GB of free space. App Installer can
+   creates an isolated environment and opens the app **before** large downloads.
+   First launch may require internet for Python. App Installer can
    show its own installation/permission prompts. No manual shell commands are required.
-3. The app opens at **http://127.0.0.1:8765**. Under **Add a lesson · AI settings**,
-   choose an AI provider, enter its exact model name, and save.
-4. Enter a subject and lesson date. Choose or drop a recording, PDF, PPTX, DOCX or notes.
-   Review the generated summary and questions, then click **Reload quiz**.
+3. The app opens at **http://127.0.0.1:8765**. Open the top-right **Settings gear**.
+   Follow its checklist: connect AI → prepare transcription → test readiness.
+   Components (~several hundred MB) and **Whisper Large v3 (~3 GB)** download only
+   after your explicit confirmation. Allow 6 GB free disk and at least 8 GB RAM
+   (16 GB recommended). Progress, cancel and retry stay in Settings; caches are reused.
+   During downloads progress is indeterminate, not an estimated completion percentage.
+   Install components before ChatGPT sign-in if its verification libraries are missing.
+   Choose/discover a model, save and test. All relevant configuration stays here.
+4. Enter a subject and lesson date. **Choose files** or **Choose folder** (recursive);
+   folder drop also works where the browser supports directory entries. Review the
+   relative-path preview and skipped files, then click **Process selected**. Selection
+   never sends files to AI. Review the generated material, then click **Reload quiz**.
 
 The installer displays actionable errors instead of silently continuing. If winget
 is missing, install Microsoft's App Installer from Microsoft Store and run the launcher again.
@@ -34,6 +41,7 @@ can take hours. The app downloads Large v3, not the smaller turbo model.
 
 | Provider | What to enter | What leaves your computer |
 |---|---|---|
+| ChatGPT sign-in | Continue with ChatGPT; grant eligible plan usage, discover/select model | Extracted lesson text after separate upload consent; synthetic tests after test consent |
 | Ollama | An installed chat model name; server `http://127.0.0.1:11434` | Nothing through this app |
 | LM Studio | A loaded chat model ID; server `http://127.0.0.1:1234` | Nothing through this app |
 | Claude API | Your own API key and model ID available to that key | Extracted lesson text and its subject/date, only after confirmation |
@@ -45,15 +53,30 @@ Load the model with a context window large enough for the lesson **and** the ans
 (for example, 32,768 tokens for longer notes, if your model and RAM support it).
 A small context window can cause HTTP 400; split the source or reload the model
 with a larger window. The app does not silently truncate your lesson.
+For a supported LM Studio thinking model, **Advanced local connection → Thinking →
+Off** uses the official native API and can substantially reduce CPU generation time.
+Leave Model default for maximum compatibility; unsupported thinking choices fail
+explicitly rather than silently changing model behavior. No tools/plugins are enabled.
 The app does not download a chat model, create a subscription or make a paid test
 request when settings are saved. A Claude/ChatGPT subscription is not an API key.
+The official [ChatGPT OSS sign-in flow](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
+can use an eligible ChatGPT plan with separate plan permission. This is not API-key
+billing and does not grant extra usage. Sign out/reconnect and manage accounts in Settings.
+This implementation has automated protocol/security tests; a real user authorization
+and live ChatGPT inference still need verification. It never reads Codex/Claude login files.
+Claude Platform OAuth requires [developer registration and workload identity](https://platform.claude.com/docs/en/manage-claude/oauth-apps/linked-billing/set-up-your-app);
+that operator infrastructure is not configured, so Claude uses API keys only here.
 Check API pricing/quotas with your provider before enabling cloud processing.
 
-Keys are stored in `~/.faecherbuendel/settings.json`, outside the repo and never in
+Keys are stored in `~/.faecherbuendel/settings.json` and ChatGPT credentials in
+`~/.faecherbuendel/chatgpt.json`, outside the repo and never in
 browser storage. The UI never returns saved keys; an empty field keeps the key,
 **Remove the saved key** deletes it, and switching providers clears the old key.
-This is a local file, not an encrypted vault: other programs running as your user
-can read it. Use a restricted key, protect your account, and avoid shared OS accounts.
+Windows credentials use user-bound DPAPI encryption; legacy plaintext keys migrate
+on the next save. Unix credential files use owner-only permissions, not encryption.
+Other programs running as your user may still access credentials. Use a restricted key,
+protect your account, and avoid shared OS accounts. Do not copy Windows encrypted
+credentials to another user/machine; reconnect instead.
 
 ### Uploads and results
 
@@ -61,7 +84,25 @@ can read it. Use a restricted key, protect your account, and avoid shared OS acc
 - Documents: text PDFs, PPTX, DOCX, UTF-8 TXT/Markdown.
 - Legacy PPT: install LibreOffice, or export to PPTX/PDF first.
 - Scanned PDFs and image-only slides need OCR first; OCR is not included.
-- Max. 512 MB per file, eight active/queued lessons. Files are processed one at a time.
+- Max. 512 MiB per file, 64 files and 1 GiB per selection/import or active queue;
+  at most 2,048 preview entries and 20 path levels. Files process one at a time.
+  Oversized/empty/unsupported files and unsafe, dot-hidden, system or credential
+  path names are skipped with reasons. Broad folders such as a home directory are
+  not appropriate: select a lesson-only folder and review the preview.
+- Folder structure is retained as relative-path metadata with an import ID, not
+  reproduced as writable filesystem paths. Duplicate basenames in different folders
+  remain separate; duplicate relative paths keep the first. Bytes use random UUID
+  storage names. Accepted files are removed from the preview as they are queued;
+  an interrupted import keeps only remaining files there for retry.
+- Cloud processing sends extracted text, subject/date **and relative source path**
+  to the saved provider only after explicit action/consent. Avoid personal names
+  in folders. Local providers keep those values on this computer.
+- The app never walks server paths supplied by uploads. Browser pickers/drop APIs
+  expose files, not reliable OS symlink, Windows hidden-attribute or reparse-point
+  metadata. Dot-hidden/name-based filtering is not a secret-content scanner, and
+  cross-browser symlink exclusion is **not certified**. Do not select folders with
+  links or sensitive content. Empty folders have no lesson content; directory drop
+  reports them, while the browser folder picker may simply return no files.
 - Recordings longer than two hours must be split. Audio decoding uses the bundled ffmpeg,
   avoiding the incompatible PyAV 19 filename-decoder API.
 - Each uploaded file is an independent lesson. Multiple files are **not** silently combined.
@@ -97,8 +138,9 @@ data or copyrighted teaching materials to a cloud provider without permission.
 ## macOS and Linux
 
 Install Python 3.10–3.13 with venv support, then run **`sh start.sh`** in the extracted
-folder. It installs the same Python dependencies, bundled ffmpeg and Large v3 model,
-then opens the local app. These launchers are provided but **not yet tested on those OSes**.
+folder. It opens the local app; the Settings checklist installs the same dependencies,
+bundled ffmpeg and Large v3 model after confirmation. These launchers are provided
+but **not yet tested on those OSes**.
 Windows is the first supported onboarding path.
 
 ## Offline quiz and template generator
@@ -123,7 +165,7 @@ See [question-writing guidance](docs/FRAGEN-ERSTELLEN.md) and [pipeline details]
 ## Development and checks
 
 ```sh
-python -m unittest discover -s tests -p test_local.py -v
+python -m unittest discover -s tests -p 'test_*.py' -v
 node tests/test.js
 node tests/local-ui.js
 ```
@@ -134,7 +176,19 @@ then `npx playwright install chromium`). Local UI tests also require the install
 temporary data folder and mock AI, so they never read a real API key or charge a provider.
 Backend tests cover protocol adapters with mocked responses, not live provider access.
 Fresh-machine installation and a live provider/audio run must be verified separately.
+Optional manual Windows checks (no real lesson data): `tests/bootstrap_check.py`
+tests a fresh source copy/venv before downloads; `tests/live_settings.py` explicitly
+tests cached/downloaded components, a loaded local model and synthetic note processing.
+The latter may download ~3 GB if uncached. Read its docstring before running it.
 
 Design tokens and local-panel styles are recorded in [style.md](style.md).
+The design-before-code plan is [docs/SETTINGS-PLAN.md](docs/SETTINGS-PLAN.md).
+Readiness uses silent audio for decode/inference, then synthetic facts for AI/schema
+validation. It is not a speech-quality or lesson-accuracy test. Its Ready status is
+session-local and resets after server restart/settings changes. Settings can change
+transcription language (German/English/auto) and study mode. Learning output stays German.
+Setup and provider tests serialize with lesson processing to avoid replacing active
+dependencies or switching an account under a running lesson. Cancel stops an owned
+installer/test process; a request already sent to an AI provider cannot be recalled.
 There are no hosted database rules to configure: the backend is a loopback-only local
 HTTP service, not Firebase or Supabase. Do not expose its port to the LAN/internet.

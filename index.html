@@ -12,41 +12,80 @@
   <nav>
     <a href="#start">Fächer</a>
     <a href="#daten">Fortschritt &amp; Daten</a>
+    <button id="settings-open" class="settings-gear" type="button" aria-label="Open settings" aria-haspopup="dialog" aria-controls="settings-dialog"><span aria-hidden="true">⚙</span><span class="gear-label">Settings</span></button>
   </nav>
 </header>
-<aside class="local-wrap" aria-label="Local lesson processing">
+<aside class="local-wrap" aria-label="Local lesson processing" lang="en">
 <p id="local-offline" class="hinweis" hidden>For private uploads and AI settings, double-click Start-Faecherbuendel.cmd (Windows). The offline quiz still works here.</p>
 <details id="local-panel" hidden>
-  <summary>Add a lesson · AI settings</summary>
+  <summary>Upload → Process → Learn <span id="setup-badge">Needs setup</span></summary>
   <p>Whisper runs on this computer. Local models keep lesson text here; cloud providers receive extracted text only after your confirmation. Generated content is never published.</p>
-  <div class="local-grid">
-  <form id="ai-settings">
-    <h2>1 · Choose your AI</h2>
-    <label for="ai-provider">Provider</label><select id="ai-provider"><option value="ollama">Ollama (local)</option><option value="lmstudio">LM Studio (local)</option><option value="claude">Claude API (paid)</option><option value="openai">OpenAI API (paid)</option></select>
-    <label for="ai-model">Model name</label><input id="ai-model" required maxlength="200" placeholder="Exact installed model or API model ID">
-    <label for="ai-endpoint">Local server URL (local models only)</label><input id="ai-endpoint" type="url" value="http://127.0.0.1:11434">
-    <label for="ai-key">API key</label><input id="ai-key" type="password" autocomplete="off">
-    <label class="local-check"><input id="ai-clear-key" type="checkbox"> Remove the saved key</label>
-    <label for="ai-mode">Study mode</label><select id="ai-mode"><option value="schule">School · regular tests</option><option value="uni">University · semester exam</option></select>
-    <button type="submit">Save AI settings</button>
-    <p class="hinweis">The key is stored in a local settings file, not Git or browser storage. Other programs running as you can read it. Use a restricted API key.</p>
-  </form>
   <form id="lesson-upload">
-    <h2>2 · Add your material</h2>
+    <h2>Add your material</h2>
+    <p id="upload-setup-hint">Configure AI and automatic setup with the Settings gear above.</p>
     <label for="lesson-subject">Subject</label><input id="lesson-subject" required maxlength="80" placeholder="e.g. DIC">
     <label for="lesson-date">Lesson date</label><input id="lesson-date" type="date" required>
-    <div id="lesson-drop" class="local-drop"><label for="lesson-files">Drop files here or choose files</label><input id="lesson-files" type="file" multiple required accept=".wav,.mp3,.m4a,.ogg,.flac,.webm,.mp4,.pdf,.ppt,.pptx,.docx,.txt,.md"><p>Audio, PDF, slides and notes · max. 512 MB per file. Each file becomes a separate lesson. Legacy PPT needs LibreOffice; scanned PDFs need OCR first.</p></div>
+    <div id="lesson-drop" class="local-drop">
+      <p>Drop files or folders here to preview. Nothing is processed on selection.</p>
+      <label for="lesson-files">Choose files</label><input id="lesson-files" type="file" multiple accept=".wav,.mp3,.m4a,.ogg,.flac,.webm,.mp4,.pdf,.ppt,.pptx,.docx,.txt,.md">
+      <label for="lesson-folder">Choose folder (including subfolders)</label><input id="lesson-folder" type="file" webkitdirectory multiple>
+      <p id="folder-support">If folder drop is unavailable, use Choose folder, or select files individually.</p>
+      <p>Audio, PDF, slides and notes · 64 files / 1 GiB per selection, 512 MiB per file. Each file becomes a separate lesson; relative folders are retained. Hidden/system/credential paths are skipped. Select lesson-only folders: browsers do not reliably expose symbolic-link metadata. Legacy PPT needs LibreOffice; scanned PDFs need OCR first.</p>
+    </div>
+    <p id="import-summary" role="status" aria-live="polite">No files selected.</p>
+    <div class="import-preview"><ul id="import-files" aria-label="Selected files"></ul><ul id="import-skipped" aria-label="Skipped files and folders"></ul></div>
+    <button id="import-clear" type="button">Clear selection</button>
+    <p id="import-provider"></p>
     <label class="local-check"><input id="cloud-consent" type="checkbox"> I allow sending extracted text to my selected cloud AI provider (API charges may apply).</label>
-    <button id="upload-button" type="submit">Process locally</button>
+    <button id="upload-button" type="submit" disabled>Process selected</button>
     <p class="hinweis">Record only with permission. AI output can be wrong; review it before learning. A long recording on CPU can take several hours.</p>
   </form>
-  </div>
   <p id="local-status" role="status" aria-live="polite"></p>
   <h2>Your private lessons</h2><ul id="local-jobs"></ul>
   <details id="local-result-details"><summary>Read result</summary><pre id="local-result"></pre></details>
-  <p class="hinweis">Private data folder: <code id="local-data-dir"></code></p>
 </details>
 </aside>
+<dialog id="settings-dialog" aria-labelledby="settings-title" lang="en">
+  <div class="settings-heading"><h1 id="settings-title">Settings</h1><button id="settings-close" type="button" aria-label="Close settings" autofocus>Close ×</button></div>
+  <p>Set up once, then upload and learn. Saved connection: <strong id="settings-readiness">Needs setup</strong></p>
+  <p id="settings-unsaved" role="status" hidden>Unsaved changes. Readiness below describes the saved connection, not this selection. Save before testing.</p>
+  <p id="settings-offline" class="hinweis" hidden>Local setup needs the launcher: double-click Start-Faecherbuendel.cmd on Windows, or run start.sh on macOS/Linux. Browser-only quiz progress is still available below.</p>
+  <div id="settings-online" hidden>
+  <ol class="setup-checklist">
+    <li><h2>Connect your AI</h2>
+      <p id="connection-status" role="status">Not tested</p>
+      <form id="ai-settings">
+        <label for="ai-provider">How do you want to connect?</label><select id="ai-provider"><option value="chatgpt">ChatGPT sign-in · eligible plan (recommended)</option><option value="ollama">Ollama · local &amp; free</option><option value="lmstudio">LM Studio · local &amp; free</option><option value="claude">Claude API · separately billed key</option><option value="openai">OpenAI API · separately billed key</option></select>
+        <p id="provider-help" class="hinweis"></p>
+        <div id="chatgpt-connect" hidden>
+          <label for="chatgpt-account">ChatGPT account</label><select id="chatgpt-account"><option value="">Add a ChatGPT account</option></select>
+          <div class="settings-actions"><button id="oauth-connect" type="button">Continue with ChatGPT</button><button id="oauth-select" type="button">Use selected account</button><button id="oauth-signout" type="button">Sign out active account</button></div>
+          <p id="oauth-status" role="status"></p><p><a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage ChatGPT plan access and usage</a></p>
+        </div>
+        <label for="ai-model">Model</label><input id="ai-model" required maxlength="200" list="ai-models" placeholder="Discover models or enter exact model ID"><datalist id="ai-models"></datalist>
+        <button id="discover-models" type="button">Discover models from saved provider</button>
+        <div id="api-key-fields" hidden><label for="ai-key">API key (never shown again)</label><input id="ai-key" type="password" autocomplete="off" maxlength="2048"><label class="local-check"><input id="ai-clear-key" type="checkbox"> Remove the saved key</label></div>
+        <details><summary>Advanced local connection</summary><label for="ai-endpoint">Local server URL (local models only)</label><input id="ai-endpoint" type="url" value="http://127.0.0.1:11434"><p>Only loopback HTTP servers are allowed. LM Studio may require a local API token; enter it in the key field.</p><label for="ai-lmstudio_reasoning">LM Studio thinking</label><select id="ai-lmstudio_reasoning"><option value="default">Model default (compatible API)</option><option value="off">Off · faster (native API, supported models only)</option><option value="on">On (native API, supported models only)</option></select><p>Leave at default for other providers. If your LM Studio model supports thinking, Off can greatly reduce CPU generation time. Unsupported choices return an error; no silent fallback.</p></details>
+        <button type="submit">Save settings</button>
+      </form>
+      <label class="local-check"><input id="test-cloud-consent" type="checkbox"> Allow a synthetic cloud test (API charges or ChatGPT plan usage may apply). No private material is sent.</label>
+      <button id="test-connection" type="button">Test saved connection</button>
+    </li>
+    <li><h2>Prepare transcription</h2>
+      <p>Whisper Large v3: ~3 GB + Python components (several hundred MB). Allow <strong>6 GB free disk and at least 8 GB RAM</strong>; 16 GB recommended. CPU lessons can take hours. Existing downloads are reused.</p>
+      <p id="component-status"></p><p id="device-status"></p>
+      <label class="local-check"><input id="download-consent" type="checkbox"> Download/check components from PyPI and the Systran Whisper model on Hugging Face. No purchase.</label>
+      <button id="setup-install" type="button">Install / check components</button>
+    </li>
+    <li><h2>Test readiness</h2><p>Checks ffmpeg decoding and Whisper inference on one second of silence, then generates and validates a synthetic summary and quiz. Does not measure speech accuracy. This can take minutes on CPU.</p><button id="setup-test" type="button">Run readiness test</button></li>
+  </ol>
+  <div class="setup-progress"><p id="setup-status" role="status" aria-live="polite"></p><progress id="setup-progress" max="4" value="0" aria-label="Setup stages"></progress><button id="setup-cancel" type="button" hidden>Cancel current setup/test</button><button id="setup-retry" type="button" hidden>Retry last action</button></div>
+  <p id="settings-status" role="status" aria-live="polite"></p>
+  <details><summary>Learning &amp; transcription</summary><label for="ai-mode">Study mode</label><select id="ai-mode" form="ai-settings"><option value="schule">School · regular tests</option><option value="uni">University · semester exam</option></select><label for="ai-language">Recording language</label><select id="ai-language" form="ai-settings"><option value="de">German</option><option value="en">English</option><option value="auto">Detect automatically</option></select><p>Generated learning material is in German. Save changes with “Save settings” in step 1.</p></details>
+  <details><summary>Storage &amp; privacy</summary><p>Private files: <code id="local-data-dir"></code>. The app never commits or publishes them. This location is fixed for safety (advanced launch: FB_USER_DATA outside the app folder).</p><p id="credential-storage"></p><p>Keys/tokens stay local, never in browser storage or logs. Programs running as your OS account may still access them. Protect that account and restrict API keys. Lesson uploads always require separate cloud consent.</p><p>Claude Platform OAuth needs developer app registration and workload identity federation. Not configured here: Claude API keys work, but a consumer Claude subscription is not an API key.</p></details>
+  </div>
+  <details><summary>Browser learning progress</summary><p>Your Elo/flashcard progress stays in this browser. Export/import and weak-question tools remain under Progress &amp; Data.</p><a id="settings-progress-link" href="#daten">Open progress &amp; data</a></details>
+</dialog>
 <main id="app"><p class="hinweis">Lade Fragen …</p></main>
 <footer class="fuss">Fortschritt wird nur in diesem Browser gespeichert. Sicherung unter „Fortschritt &amp; Daten“.</footer>
 

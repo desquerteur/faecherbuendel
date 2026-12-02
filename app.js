@@ -1278,6 +1278,7 @@
   });
 
   document.addEventListener("keydown", function (ev) {
+    if (document.querySelector("dialog[open]")) return;
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
     var imFeld = ev.target && (ev.target.tagName === "TEXTAREA" || ev.target.tagName === "INPUT");
     if (imFeld) {

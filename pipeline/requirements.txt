@@ -7,3 +7,4 @@ python-docx
 pypdf>=5,<7
 python-pptx>=1,<2
 imageio-ffmpeg>=0.6,<0.7
+PyJWT[crypto]>=2.10,<3

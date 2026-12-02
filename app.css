@@ -380,3 +380,37 @@ ul.formulierung li { margin: 6px 0; color: var(--text); }
 
 /* Prüfschema: Hinweis auf sinngemäß wiedergegebenen Gesetzestext */
 .sinngemaess { font-size: .75em; font-weight: 500; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--linie); color: var(--text-2); margin-left: 6px; }
+
+/* Unified local settings: native modal, existing theme, no external assets. */
+.kopf nav { align-items: center; }
+.settings-gear, #settings-dialog button { min-height: 44px; min-width: 44px; padding: .55rem .8rem; border: 1px solid var(--linie); border-radius: 8px; font: inherit; color: var(--text); background: var(--flaeche-2); cursor: pointer; }
+.settings-gear { display: inline-flex; align-items: center; gap: .4rem; }
+#settings-dialog { width: min(760px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 24px; color: var(--text); background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--radius); box-shadow: var(--schatten); overflow-y: auto; overscroll-behavior: contain; }
+#settings-dialog::backdrop { background: rgb(0 0 0 / .5); }
+.settings-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; position: sticky; top: -24px; z-index: 1; padding: 8px 0; background: var(--flaeche); }
+.settings-heading h1 { margin: 0; }
+#settings-dialog p { overflow-wrap: anywhere; }
+#settings-dialog h2 { font-size: 1.2rem; margin: .5rem 0; }
+.setup-checklist { padding-left: 1.6rem; }
+.setup-checklist > li { padding: 1rem 0 1.5rem .25rem; border-bottom: 1px solid var(--linie); }
+#settings-dialog label, #lesson-upload label { display: block; margin-top: .8rem; }
+#settings-dialog input:not([type=checkbox]), #settings-dialog select, #lesson-upload input:not([type=checkbox]) { display: block; width: 100%; max-width: 100%; min-width: 0; min-height: 44px; padding: .6rem; font: inherit; color: var(--text); background: var(--flaeche); border: 1px solid var(--linie); border-radius: 6px; }
+#settings-dialog button, #lesson-upload button { margin: .6rem .25rem .3rem 0; }
+#settings-dialog button[type=submit], #lesson-upload button[type=submit] { background: var(--akzent); color: var(--auf-akzent); }
+#settings-dialog details { margin: 1rem 0; padding: .5rem 0; }
+#settings-dialog summary { cursor: pointer; min-height: 44px; padding: .6rem 0; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: .25rem; }
+.setup-progress { border-bottom: 1px solid var(--linie); padding-bottom: 1rem; }
+#setup-progress { width: 100%; height: 12px; accent-color: var(--akzent); }
+#setup-badge { display: inline-block; margin-left: .5rem; color: var(--text-2); font-size: .85rem; font-weight: 400; }
+#settings-dialog button:disabled { opacity: .6; cursor: wait; }
+.settings-gear:focus-visible, #settings-dialog :focus-visible, #lesson-upload :focus-visible { outline: 2px solid var(--akzent); outline-offset: 3px; }
+@media (max-width: 560px) {
+  #settings-dialog { padding: 16px; }
+  .settings-heading { top: -16px; }
+  .gear-label { display: none; }
+  .kopf { gap: 8px; }
+  .kopf nav { margin-left: auto; gap: 10px; }
+}
+.import-preview { max-height: 18rem; overflow-y: auto; overflow-wrap: anywhere; }
+.import-preview li, #import-provider { overflow-wrap: anywhere; }
