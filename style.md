@@ -1,37 +1,86 @@
 # Style reference
 
-The existing template design remains the source of truth in `app.css`.
+Fächerbündel looks like a friendly learning app (Knowunity / Duolingo): card-based, rounded, one
+accent colour for the app and one fixed colour per subject that is the same everywhere – in the
+app, in the Obsidian vault and in the lesson folder. All values below live as custom properties in
+`app.css`; nothing is loaded from the network (fonts, icons, images). Icons are emoji.
 
-- Light palette: background `#f6f4ef`, surface `#ffffff`, secondary surface `#efece5`, text `#1f1d1a`, muted text `#5e5a53`, border `#dcd7cc`, accent `#2f5d8a`.
-- Dark palette: background `#161514`, surface `#211f1d`, text `#ece8e1`, muted text `#a7a198`, accent `#7fb0e0`; use existing theme tokens throughout.
-- Semantic colors: success `--gut`, warning `--mittel`, error `--schlecht`. No new decorative palette.
-- Fonts: inherit the template system font stack; result text uses the browser monospace stack. No external font, image, tracking or icon requests.
-- Corners: `--radius` (14px). Borders: 1px `--linie`. Existing shadows stay unchanged.
-- Local processing panel: maximum 1100px, centered, 1rem horizontal margin/padding, 1.5rem grid gap, two equal columns from 760px; one column below 760px.
-- Form fields: full available width, minimum 44px height, visible labels and existing focus behavior. Checkboxes retain intrinsic width.
-- Local buttons: inherited font, 44px minimum height, 8px corners, .55rem/.8rem padding; submit buttons use the accent background and `--auf-akzent` text; visible 2px focus outline with 3px offset.
-- Upload zone: dashed border, 1rem padding; accent background while dragging. A keyboard-accessible file picker provides the same action.
-- Results: text-only, wrapping preformatted text; no raw AI HTML or Markdown injection.
-- Status messages use `role=status`; errors use the existing semantic error token, not color alone.
+## Colours
 
-## Unified Settings (2026-11-28)
-- Keep the existing sticky header. Put a labelled 44px gear button at its right;
-  below 560px its text label is visually hidden but its accessible name remains.
-- Use a native modal dialog (focus containment, Escape, inert background). Width
-  min(760px, viewport minus 24px), max-height viewport minus 24px, scroll vertically.
-  Padding 24px desktop / 16px mobile, existing radius, border, shadow and surfaces.
-- A simple ordered checklist has three sections, 24px apart, with subtle separator
-  borders. No decorative cards, gradients, external icons, images or new fonts.
-- Dialog heading and close button share a flex row. Buttons wrap; fields are full
-  width. The heading stays sticky inside the scrolling dialog so Close is always reachable.
-  Fields have visible labels. Advanced settings use native details/summary.
-- Progress uses a labelled native progress element. Indeterminate during model
-  downloads/inference; stage text reports actual work instead of fabricated percent.
-- Status text uses Ready / Needs setup / Failed with explanations, not color alone.
-- Folder import uses the existing upload zone, two visible labelled native pickers,
-  wrapping relative paths and a scrollable preview (max-height 18rem). Accepted and
-  skipped lists use plain text and explicit reasons, not color alone. Counts/provider
-  disclosure remain visible before the accent Process selected button. Clear selection
-  is a secondary 44px button. No new colors, images, fonts or decorative surfaces.
-- All inputs/buttons/links retain visible accent focus; disabled controls have .6
-  opacity. Dialog code/path text wraps at any character. No horizontal mobile scroll.
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--bg` | `#f3f5fb` | `#0f1218` | page background |
+| `--flaeche` | `#ffffff` | `#171b25` | cards, header, navigation |
+| `--flaeche-2` | `#eaeef7` | `#212737` | chips, rails, code, secondary surfaces |
+| `--text` / `--text-2` | `#1b2230` / `#5b667a` | `#e9ecf3` / `#98a2b8` | text / muted text |
+| `--linie` | `#dfe4ee` | `#2a3142` | borders |
+| `--akzent` / `--akzent-dunkel` / `--akzent-flaeche` | `#4f6df5` / `#3b55cc` / `#e6ebff` | `#7c93ff` / `#5a6fd6` / `#232a46` | primary buttons, active nav, XP |
+| `--gut` / `--gut-flaeche` | `#2fb36b` / `#e2f6ea` | `#3ec97d` / `#16302a` | correct, done, "sicher" |
+| `--mittel` / `--mittel-flaeche` | `#f0a020` / `#fff1d6` | `#f5b545` / `#3a2e14` | partly, learning, streak |
+| `--schlecht` / `--schlecht-flaeche` | `#e5484d` / `#fde3e4` | `#ef5d62` / `#3a1e22` | wrong, weak, danger |
+| `--gold` | `#ffc233` | `#ffcf4d` | stars, finished path nodes |
+
+Dark mode follows the system (`prefers-color-scheme`) or the setting `data-theme="light|dark"` on `<html>`.
+
+### Subject colours (`--fachfarbe`)
+
+Set on the element (`style="--fachfarbe:#…"`) by the scripts; source of truth is
+`lernen/_tools/faecher.json`, defaults in `pipeline/stoff.py`:
+
+Englisch `#E53935` · NW `#43A047` · Deutsch `#FDD835` · Mathe `#1E88E5` · HWE `#FB8C00` ·
+DIC `#8E24AA` · FSST `#00ACC1` · GW `#8D6E63` · Ethik `#EC407A` · Werkstätte `#757575`.
+
+Used for: card top borders (6 px), subject banner gradient (colour → 70 % mix with black),
+progress rings, path nodes, question card left border (8 px), chips with a colour dot
+(`.chip.fach .punkt`), `.knopf.fach`, the subject folder rail in the Obsidian tree. Tints are made
+with `color-mix(in srgb, var(--fachfarbe) 16%, var(--flaeche))`, never with extra tokens.
+
+## Type and spacing
+
+- System font stack (`system-ui, "Segoe UI", Roboto, …`), 16 px base, line height 1.5, tabular numerals.
+- Headings: h1 28 px / 800, h2 19 px / 750, h3 16.5 px / 700. Big numbers (`.grosszahl`, `.note`) 44 px / 800.
+- Formulas: KaTeX (`vendor/katex`), display formulas centred with horizontal scroll if needed; the
+  fallback `.tex` renderer uses the math font stack `Cambria Math, STIX Two Math, Latin Modern Math, serif`.
+- Code: `ui-monospace, "Cascadia Code", Menlo, monospace`, 13.5–14 px.
+- Radii: `--radius` 20 px (cards), `--radius-s` 12 px (inputs, small boxes), pills 999 px.
+- Shadows: `--schatten` (soft, 1 px + 24 px blur) and `--schatten-hoch` (hero, banners).
+- Content width 1040 px, page padding 22/18 px (mobile) and 28/32 px (desktop); grid gaps 12–16 px.
+
+## Layout
+
+- Header 60 px, sticky: brand left, streak pill (🔥) and XP pill (⚡ today / goal) right.
+- Navigation: bottom bar (64 px + safe area) with five entries Home, Fächer, Lernen, Tests,
+  Einstellungen under 900 px; left sidebar (236 px) from 900 px with Obsidian and Fortschritt at the bottom.
+  Active entry: `aria-current="page"`, accent text on accent surface.
+- Pages: `#app` for rendered screens, `#einstellungen-seite` (static markup) for settings; only one is visible.
+
+## Components
+
+- `.knopf` – 2 px border, 4 px bottom border ("pressable"), 14 px radius, 44 px tall; variants
+  `.primaer` (accent), `.gut`, `.gefahr`, `.fach` (subject colour), `.klein`.
+- `.chip` – pill filter buttons; `aria-pressed="true"` = filled.
+- `.ring` – conic-gradient progress ring (`--p` percent, `--ringfarbe`), sizes `.klein` 44, default 64, `.gross` 112 px.
+- `.held-karte` – home hero gradient (accent → violet) with white ring and number tiles.
+- `.plan-item` – "Heute für dich" rows: icon tile, title + subtitle, one action button.
+- `.fach-mini` / `.fach-kachel` – subject tiles (ring, counts, colour bar) / cards (emoji tile, ring, bar, actions).
+- `.fach-banner` + `.tabs` – subject header with gradient and pill tabs (Übersicht, Lernpfad, Stoff, Üben, Alle Fragen).
+- `.stunde-karte`, `.thema-karte`, `.erklaer-box` (+ `.beispiel-box` tint) – material: lessons, topics, explanation text.
+- `.pfad` / `.pfad-knoten` – zig-zag learning path; node states `aktuell` (pulsing), `offen`, `fertig` (gold ★), `gesperrt` (🔒).
+- `.schritte` / `.schritt` – the three unit steps with numbered circles (`fertig` green, `aktiv` subject colour).
+- `.karte` + `.optionen .option` – question card and answer buttons (`opt-richtig`, `opt-falsch`, `opt-aus`); keyboard labels `kbd`.
+- `.rueckmeldung.plus|minus`, `.bewertung` (three self-grading buttons) – feedback.
+- `.ergebnis-karte`, `.ergebnis-zahlen`, `.xp-gewinn`, `.schulnote.n1–n5` – session results; `.schulnote` colours 1 green → 5 red.
+- `.test-uhr` (sticky timer with bar, `.knapp` red under one minute) and `.test-nav` (question numbers) – practice tests.
+- `.schwach-liste` / `.schwach-item` – weak topics with hit rate.
+- `.md` – rendered Markdown: tables, task lists, `.callout.c-<type>` (Obsidian callouts, foldable as `<details>`), `.tag`, `a.wikilink` (`.fehlt` = unresolved), `.tex-block`.
+- `.obsidian` – two columns (280 px tree + note) from 760 px, stacked below with a "Notizen" toggle; `.vault-baum` tree, `.note` reader, `.frontmatter` chips.
+- `.einstellungen-raster` / `.einst-karte` – settings cards (two columns from 900 px; upload and AI cards span both).
+- `.xp-wochen` – 14-day XP bars; goal days in full accent.
+- `.toast`, `.rueckfrage` – messages and inline confirmations (no browser dialogs).
+
+## Motion and accessibility
+
+- Transitions ≤ 250 ms; `pulsieren` on the current path node and the card flashes are disabled under `prefers-reduced-motion`.
+- Focus: 3 px accent outline with 2 px offset on every interactive element; disabled controls at 45 % opacity.
+- Status text uses `role="status"`; errors use `.local-error` text plus wording, never colour alone.
+- Minimum 44 px touch targets for buttons and inputs; no horizontal scrolling at 375 px.

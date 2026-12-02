@@ -1,22 +1,30 @@
-"""Isolated UI fixture: deterministic mock AI, never reads real settings or makes network calls."""
+"""Isolated UI fixture: deterministic mock AI, synthetic lesson material and a small Obsidian vault.
+Never reads real settings, real lessons or the real vault and makes no network calls."""
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import local_app as app
+from test_stoff import make_stoff, make_vault
 
 temp = tempfile.TemporaryDirectory(prefix="fb-ui-")
-app.DATA = Path(temp.name)
+app.DATA = Path(temp.name) / "data"
 app.initialize()
+make_stoff(Path(temp.name) / "lernen")
+make_vault(Path(temp.name) / "vault")
+os.environ["FB_STOFF_DIR"] = str(Path(temp.name) / "lernen")
+os.environ["FB_VAULT_DIR"] = str(Path(temp.name) / "vault")
 
 def fake_complete(cfg, prompt):
     if cfg["model"] == "fail-model":
         raise ValueError("Synthetic provider failure. Start your local model server and retry.")
     return json.dumps({"summary": "# Mock lesson\nThis is a synthetic UI test, not a real lesson. <img src=x onerror=alert(1)>", "open_questions": "No teacher questions in this mock test.",
-                       "cards": [{"thema": "Test topic", "frage": f"Which number is binary? {i}", "antwort": "Binary numbers use two digits, zero and one.", "kurz": "Binary numbers use two digits.",
+                       "cards": [{"thema": "Gewichtetes Mittel" if i % 2 else "Test topic", "frage": f"Which number is binary? {i}", "antwort": "Binary numbers use two digits, zero and one.", "kurz": "Binary numbers use two digits.",
                                   "fallen": ["Binary numbers use three digits.", "Binary numbers use four digits.", "Binary numbers use five digits.", "Binary numbers use six digits.", "Binary numbers use seven digits."], "stufe": 2} for i in range(6)]})
 
 app.complete = fake_complete

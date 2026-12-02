@@ -1,7 +1,10 @@
 # Fächerbündel
 
-A local-first lesson companion: upload audio, slides or notes, create a lesson script
-and questions, then practice with adaptive Elo quizzes and flashcards.
+A local-first learning app in the style of Knowunity / Duolingo: upload audio, slides or notes,
+get a lesson script with topic explanations and questions, then learn along a per-subject
+learning path (explain → practise → check), train weak topics, mix subjects, take timed
+practice tests with a school mark, and play adaptive Elo quizzes and flashcards – with streaks,
+XP and a daily goal. The lesson material and your Obsidian vault are readable inside the app.
 
 Built on [Fabian Martin's Fächerbündel template](https://github.com/MasterOfDisaster3/faecherbuendel-vorlage).
 The template's MIT copyright notice is preserved in [LICENSE](LICENSE).
@@ -118,6 +121,32 @@ School/university mode is sent to the generation prompt. The template generator
 also supports exam-scope marking through `generator/termine.py`; the new upload UI
 does not yet infer or edit exam dates automatically.
 
+## Learning material, learning path and Obsidian
+
+The app reads two local folders (never written, never committed):
+
+- **Lesson material** (`stoff_dir`, default `~/Workforce/lernen`): `<Fach>/<YYYY-MM-DD>/` with
+  `zusammenfassung.md` (lesson script), `themen.json` (topics with explanation, example and the ids of
+  related quiz cards), `quiz.md`, `fragen.md` (open questions for the teacher) and `transcript.md`.
+  `_tools/faecher.json` is the single source for subjects and their colours; defaults live in
+  `pipeline/stoff.py`. Subject ids are stable hashes of the subject name, so Elo and flashcard progress
+  survive restarts.
+- **Obsidian vault** (`vault_dir`, default `~/OneDrive - HTBLuVA Salzburg/HTL/Obsidian`): browsed
+  read-only as a tree; notes render with Markdown, callouts, wikilinks, tags, images and KaTeX, and every
+  note has an `obsidian://` link. Hidden folders and anything outside the vault are refused.
+
+Both paths can be set in `pipeline/config.local.json` (`{"stoff_dir": "…", "vault_dir": "…"}`, ignored by
+Git) or with `FB_STOFF_DIR` / `FB_VAULT_DIR`. The routes `/api/stoff` and `/api/vault/*` need the session
+token like results do. Without the local server the quiz still works; material, path units and the
+vault show a hint instead.
+
+**Learning path:** every lesson date becomes a unit; a unit is done after practising it (≥ 60 % unlocks
+the next one, ≥ 80 % or a check with stars finishes it). Weak topics come from the hit rate of every
+answer you give (any mode) plus cards in the lowest Leitner box. Practice tests grade at the end with
+the Austrian 1–5 key (1 from 90 %, 2 from 78 %, 3 from 64 %, 4 from 50 %). XP: 10 per correct choice,
+8 per known flashcard, 4 per partly known, bonuses for units, checks, tests and schema stars.
+Formulas render with the vendored [KaTeX](vendor/katex) (MIT); nothing is loaded from the network.
+
 ## Where your data lives
 
 All new uploads, results, generated questions and local settings live in
@@ -166,8 +195,10 @@ See [question-writing guidance](docs/FRAGEN-ERSTELLEN.md) and [pipeline details]
 
 ```sh
 python -m unittest discover -s tests -p 'test_*.py' -v
+node tests/markdown.test.js
 node tests/test.js
 node tests/local-ui.js
+node tests/lern-ui.js
 ```
 
 Browser tests require Playwright/Chromium (`npm install --no-save playwright`,
@@ -181,7 +212,9 @@ tests a fresh source copy/venv before downloads; `tests/live_settings.py` explic
 tests cached/downloaded components, a loaded local model and synthetic note processing.
 The latter may download ~3 GB if uncached. Read its docstring before running it.
 
-Design tokens and local-panel styles are recorded in [style.md](style.md).
+`tests/lern-ui.js` drives material, learning path, weak topics, mixed sessions, practice tests and the
+Obsidian reader against synthetic material and a tiny vault from the fixture. Design tokens, subject
+colours and components are recorded in [style.md](style.md).
 The design-before-code plan is [docs/SETTINGS-PLAN.md](docs/SETTINGS-PLAN.md).
 Readiness uses silent audio for decode/inference, then synthetic facts for AI/schema
 validation. It is not a speech-quality or lesson-accuracy test. Its Ready status is
