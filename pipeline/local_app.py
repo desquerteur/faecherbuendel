@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from credential_store import protect, unprotect
 import chatgpt_oauth
 import setup_api
+import stoff
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("FB_USER_DATA", Path.home() / ".faecherbuendel")).resolve()
@@ -431,16 +432,28 @@ def all_jobs():
 
 
 def quiz_subjects():
+    """Every configured subject (with its colour) plus any extra subject that finished lessons use.
+
+    Subject ids are stable hashes of the subject name: Elo and flashcard progress hang on them."""
+    subjects = stoff.faecher()
     grouped = {}
+    for s in subjects:
+        grouped[s["id"]] = {"id": s["id"], "name": s["name"], "kuerzel": s["kuerzel"], "titel": s["titel"],
+                            "untertitel": s["titel"], "farbe": s["farbe"], "emoji": s["emoji"], "karten": []}
     for job in all_jobs():
         if job["status"] != "Done":
             continue
-        subject = job["subject"]
-        item = grouped.setdefault(subject, {"id": "local-" + secrets.token_hex(1), "name": subject, "untertitel": "Private lessons", "farbe": "#2f5d8a", "karten": []})
-        # Stable IDs are critical for preserving Elo/Leitner progress across server restarts.
-        import hashlib
-        item["id"] = "local-" + hashlib.sha256(subject.encode()).hexdigest()[:12]
-        item["karten"].extend(json.loads((DATA / "lessons" / job["id"] / "quiz.json").read_text(encoding="utf-8")))
+        match = stoff.match_subject(job["subject"], subjects)
+        sid = match["id"] if match else stoff.subject_id(job["subject"])
+        item = grouped.setdefault(sid, {"id": sid, "name": job["subject"], "kuerzel": job["subject"][:12], "titel": job["subject"],
+                                        "untertitel": "Eigene Stunden", "farbe": "#2f5d8a", "emoji": "", "karten": []})
+        try:
+            cards = json.loads((DATA / "lessons" / job["id"] / "quiz.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for card in cards:
+            card.setdefault("datum", job["date"])
+        item["karten"].extend(cards)
     return list(grouped.values())
 
 
@@ -499,7 +512,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if route == "/api/state":
             cfg = settings()
             has_key = bool(cfg.pop("api_key", ""))
-            return self.send(200, {"token": TOKEN, "settings": cfg, "has_key": has_key, "jobs": all_jobs(), "data_dir": str(DATA), "max_upload": MAX_UPLOAD, "max_import_files": MAX_IMPORT_FILES, "max_import_bytes": MAX_IMPORT_BYTES})
+            return self.send(200, {"token": TOKEN, "settings": cfg, "has_key": has_key, "jobs": all_jobs(), "data_dir": str(DATA), "max_upload": MAX_UPLOAD, "max_import_files": MAX_IMPORT_FILES, "max_import_bytes": MAX_IMPORT_BYTES,
+                                   "stoff_dir": str(stoff.stoff_dir()), "stoff_available": stoff.stoff_dir().is_dir(),
+                                   "vault_dir": str(stoff.vault_dir()), "vault_available": stoff.vault_dir().is_dir()})
+        if route.startswith("/api/stoff") or route.startswith("/api/vault/"):
+            # Private lesson material and personal notes: the session token is required, like results.
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, max_num_fields=4)
+            token = self.headers.get("X-FB-Token", "") or (query.get("t", [""])[0] if route == "/api/vault/raw" else "")
+            if not secrets.compare_digest(token, TOKEN):
+                return self.send(403, {"error": "Session token required."})
+            try:
+                if route == "/api/stoff":
+                    return self.send(200, {"faecher": stoff.lessons(), "obsidian": stoff.vault_dir().is_dir()})
+                if route == "/api/stoff/transkript":
+                    return self.send(200, stoff.transcript(query.get("fach", [""])[0], query.get("stunde", [""])[0]).encode(), "text/plain")
+                if route == "/api/vault/tree":
+                    return self.send(200, stoff.vault_tree())
+                if route == "/api/vault/note":
+                    note = stoff.vault_note(query.get("path", [""])[0])
+                    note["obsidian"] = stoff.obsidian_uri(note["path"])
+                    return self.send(200, note)
+                if route == "/api/vault/raw":
+                    data, mime = stoff.vault_raw(query.get("path", [""])[0])
+                    return self.send(200, data, mime)
+            except ValueError as error:
+                return self.send(404, {"error": str(error)[:300]})
+            return self.send(404, {"error": "Not found."})
         if route.startswith("/api/result/"):
             if not secrets.compare_digest(self.headers.get("X-FB-Token", ""), TOKEN):
                 return self.send(403, {"error": "Session token required."})
@@ -516,9 +554,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # JSON values only: never execute provider-generated code or render raw HTML.
             js = "\n".join("FB.fach(" + json.dumps(s, ensure_ascii=True).replace("<", "\\u003c") + ");" for s in quiz_subjects())
             return self.send(200, js.encode(), "text/javascript")
-        allowed = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/app.css": "app.css", "/local.js": "local.js", "/daten/einstellungen.js": "daten/einstellungen.js"}
+        allowed = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/app.css": "app.css", "/local.js": "local.js",
+                   "/markdown.js": "markdown.js", "/lernen.js": "lernen.js", "/runde.js": "runde.js", "/obsidian.js": "obsidian.js",
+                   "/daten/einstellungen.js": "daten/einstellungen.js", "/vendor/katex/katex.min.js": "vendor/katex/katex.min.js", "/vendor/katex/katex.min.css": "vendor/katex/katex.min.css"}
         if route not in allowed:
-            return self.send(404, {"error": "Not found."})
+            # KaTeX fonts: plain file names only, no sub-paths, served from the vendored folder.
+            font = re.fullmatch(r"/vendor/katex/fonts/(KaTeX_[A-Za-z0-9-]+\.woff2)", route)
+            if not font or not (ROOT / "vendor" / "katex" / "fonts" / font.group(1)).is_file():
+                return self.send(404, {"error": "Not found."})
+            return self.send(200, (ROOT / "vendor" / "katex" / "fonts" / font.group(1)).read_bytes(), "font/woff2")
         path = ROOT / allowed[route]
         return self.send(200, path.read_bytes(), mimetypes.guess_type(path.name)[0] or "text/plain")
 
@@ -627,6 +671,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
+
+    def server_bind(self):
+        # The stdlib looks up the machine's fully qualified name here, which can block for
+        # a long time on slow or offline DNS. A loopback server does not need it.
+        import socketserver
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = "127.0.0.1"
+        self.server_port = self.socket.getsockname()[1]
 
     def get_request(self):
         sock, addr = super().get_request()
