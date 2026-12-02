@@ -131,6 +131,8 @@ const assert = require('assert');
     assert((await page.textContent('.vault-baum')).includes('Fächer'), 'Vault tree missing');
     assert(!(await page.textContent('.vault-baum')).includes('secret'), 'Non-note file listed');
     await page.goto(url + '/#notiz-F%C3%A4cher%2FMathe%2FMathe.md'); await page.waitForSelector('.note .md');
+    const gewicht = await page.$eval('.note .md', el => parseInt(getComputedStyle(el).fontWeight, 10));
+    assert(gewicht < 600, 'Note body must not inherit the bold score style: font-weight ' + gewicht);
     assert((await page.textContent('.frontmatter')).includes('uebersicht'), 'Frontmatter chips missing');
     assert(await page.$('.note img[src*="/api/vault/raw?path=F%C3%A4cher%2FMathe%2Fbild.png"]'), 'Image embed not resolved through the raw route');
     const link = await page.getAttribute('.note a.wikilink', 'href');
