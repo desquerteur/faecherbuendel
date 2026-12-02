@@ -1,9 +1,10 @@
-/* Fächerbündel – Lernspiel für Schule, Studium und Ausbildung, ohne Server. MIT-Lizenz.
-   Bezeichnungen (Ränge, Antwortstufen, Texte) kommen aus daten/einstellungen.js (FB.einstellungen).
-   Fächer liegen als JS-Dateien in daten/ und melden sich mit FB.fach({...}) an.
-   Spielmodi: Training (Wertung), Serie (bis zum ersten Fehler), Sprint (gegen die Uhr),
-   alle mit Multiple Choice, das mit steigender Wertung feiner wird. Dazu Karteikarten
-   (Leitner) und Prüfungssimulation mit freier Antwort. Fortschritt: localStorage. */
+/* Fächerbündel – learning engine (MIT licence, built on Fabian Martin's template).
+   This file holds the state (localStorage), the Elo rating, the Leitner flashcards, the multiple-choice
+   builder with its answer levels, the game modes Training / Serie / Sprint, flashcard and exam sessions,
+   the schema exercises, XP and streak, routing and keyboard handling. Screens live in lernen.js (home,
+   subjects, material, learning path, progress), runde.js (practice sessions, weak topics, mixed sessions,
+   practice tests) and obsidian.js (vault reader); they register pages via FB.seite(name, render) and actions
+   via FB.aktion(name, handler). Names (ranks, answer levels, texts) come from daten/einstellungen.js. */
 (function () {
   "use strict";
 
@@ -27,6 +28,12 @@
     s.rekorde = s.rekorde || {};             // Bestwerte von Serie und Sprint
     s.tage = s.tage || {};                   // beantwortete Fragen je Tag (für die Lerntage in Folge)
     s.schemata = s.schemata || {};           // Sterne je Prüfschema-Übung
+    s.xp = s.xp || {};                       // XP je Tag (ISO-Datum)
+    s.tagesziel = s.tagesziel || 50;         // XP-Ziel pro Tag
+    s.theme = s.theme || "auto";             // auto | light | dark
+    s.gelesen = s.gelesen || {};             // gelesene Erklärungen (Thema-Schlüssel -> Datum)
+    s.einheiten = s.einheiten || {};         // Lernpfad: je Einheit { geuebt: beste Quote, geprueft: Sterne }
+    s.tests = s.tests || [];                 // Probetests (neueste zuerst)
     if ((s.version || 1) < 2) { s.wertung = {}; s.kartenWertung = {}; } // seit Multiple Choice neu gezählt
     s.version = STAND_VERSION;
     s.bereich = s.bereich || "alle";
@@ -101,51 +108,9 @@
   var LEGENDE = '<div class="legende"><span><i style="background:var(--gut)"></i>sicher</span><span><i style="background:var(--mittel)"></i>am Lernen</span>' +
     '<span><i style="background:var(--schlecht)"></i>schwach</span><span><i style="background:var(--linie)"></i>neu</span></div>';
 
-  /* ---------- Mini-Markdown für Antworten ---------- */
-  function inline(s) {
-    return esc(s)
-      .replace(/`([^`]+)`/g, "<code>$1</code>")
-      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
-      .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>");
-  }
-  function md(text) {
-    var zeilen = String(text || "").replace(/\r/g, "").split("\n");
-    var out = [], i = 0;
-    while (i < zeilen.length) {
-      var z = zeilen[i];
-      if (/^\s*$/.test(z)) { i++; continue; }
-      if (/^\s*\|/.test(z)) {
-        var tab = [];
-        while (i < zeilen.length && /^\s*\|/.test(zeilen[i])) { tab.push(zeilen[i]); i++; }
-        var reihen = tab.filter(function (r) { return !/^\s*\|[\s:|-]+\|\s*$/.test(r); }).map(function (r) {
-          return r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(function (c) { return c.trim(); });
-        });
-        var h = "<table>";
-        reihen.forEach(function (r, n) {
-          var tag = n === 0 && tab.length > 1 && /^\s*\|[\s:|-]+\|\s*$/.test(tab[1]) ? "th" : "td";
-          h += "<tr>" + r.map(function (c) { return "<" + tag + ">" + inline(c) + "</" + tag + ">"; }).join("") + "</tr>";
-        });
-        out.push(h + "</table>");
-        continue;
-      }
-      if (/^\s*[-•]\s+/.test(z)) {
-        var li = [];
-        while (i < zeilen.length && /^\s*[-•]\s+/.test(zeilen[i])) { li.push("<li>" + inline(zeilen[i].replace(/^\s*[-•]\s+/, "")) + "</li>"); i++; }
-        out.push("<ul>" + li.join("") + "</ul>");
-        continue;
-      }
-      if (/^\s*\d+[.)]\s+/.test(z)) {
-        var ol = [];
-        while (i < zeilen.length && /^\s*\d+[.)]\s+/.test(zeilen[i])) { ol.push("<li>" + inline(zeilen[i].replace(/^\s*\d+[.)]\s+/, "")) + "</li>"); i++; }
-        out.push("<ol>" + ol.join("") + "</ol>");
-        continue;
-      }
-      var p = [];
-      while (i < zeilen.length && !/^\s*$/.test(zeilen[i]) && !/^\s*(\||[-•]\s|\d+[.)]\s)/.test(zeilen[i])) { p.push(inline(zeilen[i])); i++; }
-      out.push("<p>" + p.join("<br>") + "</p>");
-    }
-    return '<div class="md">' + out.join("") + "</div>";
-  }
+  /* ---------- Markdown (markdown.js) ---------- */
+  function md(text) { return window.FBMarkdown ? FBMarkdown.render(text) : "<p>" + esc(text) + "</p>"; }
+  function inline(text) { return window.FBMarkdown ? FBMarkdown.inline(text) : esc(text); }
 
   /* ---------- Karten, Wertung, Antwortstufen ----------
      Wertung nach dem Vorbild des Lichess-Puzzletrainings: Jede Antwort ist eine "Partie"
@@ -229,6 +194,8 @@
     var toepfe = stufe.rest === "andere" ? [fremd, fach] : [fach, fremd];
     if (stufe.fallen && falsch.length < stufe.fallen) toepfe = [thema].concat(toepfe); // Ersatz, solange Fallen fehlen
     toepfe.forEach(function (topf) { aehnlichLang(topf, richtig.length).forEach(function (x) { nimm(kurzVon(x)); }); });
+    // Small subjects: when other cards cannot fill the choice, the card's own traps fill it up
+    if (falsch.length < ziel) mische(k.fallen || []).forEach(nimm);
     return mische([{ text: richtig, richtig: true }].concat(falsch.map(function (t) { return { text: t, richtig: false }; })));
   }
   function verwandt(a, b) {
@@ -278,12 +245,31 @@
     speichere();
   }
   function registriere() { var d = heuteIso(); stand.tage[d] = (stand.tage[d] || 0) + 1; }
+  // Every answer counts for the topic statistics (weak topics), independent of the Leitner box.
+  function zaehleAntwort(k, richtig) {
+    var p = stand.karten[k.id] || (stand.karten[k.id] = { box: 0, richtig: 0, teils: 0, falsch: 0 });
+    p.versuche = (p.versuche || 0) + 1;
+    if (richtig) p.treffer = (p.treffer || 0) + 1;
+    p.zuletztAntwort = heuteIso();
+  }
+  // XP: 10 per correct multiple-choice answer, 8 per known flashcard, 4 per partly known one, bonuses for units and tests.
+  var XP = { mc: 10, gewusst: 8, teilweise: 4, einheit: 20, test: 30, schema: 15 };
+  function xpGeben(n) {
+    if (!n) return;
+    var d = heuteIso();
+    stand.xp[d] = (stand.xp[d] || 0) + n;
+    speichere();
+    if (FB.kopfAktualisieren) FB.kopfAktualisieren();
+  }
+  function xpHeute() { return stand.xp[heuteIso()] || 0; }
   // Multiple Choice: Fehler machen die Karte fällig; Richtiges zählt erst ab der Stufe "Nuancen" als gelernt
   function mcBewertung(k, richtig, stufe) {
     registriere();
+    zaehleAntwort(k, richtig);
     if (!richtig) lernbewertung(k, 0);
     else if (stufe.index >= 3) lernbewertung(k, 2);
     else speichere();
+    if (richtig) xpGeben(XP.mc);
   }
   function lerntageInFolge() {
     var d = heute(), n = 0;
@@ -326,125 +312,10 @@
   var KEIN_SPIEL = "Für diesen Bereich gibt es noch keine Multiple-Choice-Fragen.";
   function bereichChips() {
     var b = stand.bereich;
-    return '<div class="chips bereichswahl">' + [["alle", "Alle Fächer"]].concat(FB.faecher.map(function (f) { return [f.id, f.name]; })).map(function (x) {
-      return '<button class="chip" data-bereich-wahl="' + esc(x[0]) + '" aria-pressed="' + (b === x[0]) + '">' + esc(x[1]) + "</button>";
+    return '<div class="chips bereichswahl">' + [["alle", "Alle Fächer", ""]].concat(FB.faecher.map(function (f) { return [f.id, f.name, f.farbe]; })).map(function (x) {
+      return '<button class="chip' + (x[2] ? " fach" : "") + '" style="--fachfarbe:' + esc(x[2] || "") + '" data-bereich-wahl="' + esc(x[0]) + '" aria-pressed="' + (b === x[0]) + '">' +
+        (x[2] ? '<span class="punkt"></span>' : "") + esc(x[1]) + "</button>";
     }).join("") + "</div>";
-  }
-
-  /* ---------- Startseite ---------- */
-  function modusKarte(icon, titel, text, zahl, knoepfe) {
-    return '<article class="modus"><div class="modus-titel"><span class="modus-icon">' + icon + "</span>" + esc(titel) + "</div>" +
-      '<p class="modus-text">' + esc(text) + "</p>" + zahl + '<div class="zeile">' + knoepfe + "</div></article>";
-  }
-  function stufenTabelle(r) {
-    return '<table class="stufen-tabelle"><tr><th>Stufe</th><th>ab Wertung</th><th>So sehen die Antworten aus</th></tr>' +
-      ANTWORTSTUFEN.map(function (s) {
-        return "<tr" + (r != null && stufeFuerWertung(r) === s ? ' class="aktiv"' : "") + "><td>" + esc(s.name) + "</td><td>" + s.ab + "</td><td>" + esc(s.text) + "</td></tr>";
-      }).join("") + "</table>" +
-      '<p class="hinweis klein">Richtig bringt Punkte, falsch kostet welche. Bei Auswahlantworten ist Raten eingerechnet: Gegen eine gleich starke Karte musst du bei 4 Antworten etwa 62 % treffen, um zu halten. ' +
-      "Die ersten 20 Antworten sind vorläufig (Wertung mit „?“) und zählen stärker, danach werden die Sprünge Schritt für Schritt kleiner; nach 14 Tagen Pause wieder etwas größer. " +
-      "Unter 1000 kosten Fehler nur die Hälfte (Lernschutz). Ab 1400 bringt ein Treffer 10 % weniger und ein Fehler kostet 10 % mehr, ab 1600 je 20 %, ab 1800 je 30 % (Rang-Druck). " +
-      "Drei schnelle richtige Antworten in Folge machen das Training schwerer, zwei Fehler in Folge etwas leichter.</p>";
-  }
-  function zeigeStart() {
-    var b = stand.bereich, sp = spieler(b), st = stufeFuerWertung(sp.r), tage = lerntageInFolge();
-    var alle = alleKarten(), z = zaehle(alle);
-    var h = '<div class="held"><div><h1>' + esc(E.titel || "Fächerbündel") + '</h1><p class="unter">' + esc(E.untertitel || "Spielerisch zur perfekten Prüfungsantwort.") + '</p></div>' +
-      '<div class="flamme' + (tage ? "" : " aus") + '" title="Tage in Folge, an denen du mindestens eine Frage beantwortet hast"><b>🔥 ' + tage + "</b><small>" +
-      (tage === 1 ? "Lerntag" : "Lerntage") + " in Folge</small></div></div>";
-    var nSpiel = spielPool(b).length, aus = nSpiel ? "" : " disabled";
-    h += "<h2>Spielen</h2>" + bereichChips();
-    if (!nSpiel) h += '<p class="hinweis">' + esc(KEIN_SPIEL) + " Die Auswahlantworten werden gerade ausgearbeitet; Karteikarten und Prüfung gehen schon.</p>";
-    h += '<div class="modi">' +
-      modusKarte("♟", "Training", "Endlos, bis du aufhörst. Deine Wertung steigt, und die Antworten werden immer feiner.",
-        '<div class="modus-zahl">' + wertungText(sp) + '</div><div class="modus-info">' + esc(rang(sp.r)) + " · Stufe „" + esc(st.name) + "“</div>",
-        '<button class="knopf primaer" data-aktion="training"' + aus + ">Training starten</button>") +
-      modusKarte("🔥", "Serie", "Wie viele schaffst du in Folge? Jede Frage etwas schwerer, ein Joker, beim ersten Fehler ist Schluss.",
-        '<div class="modus-zahl">' + rekord("serie:" + b) + '</div><div class="modus-info">Rekord</div>',
-        '<button class="knopf primaer" data-aktion="serie"' + aus + ">Serie starten</button>") +
-      modusKarte("⚡", "Sprint", "So viele richtige Antworten wie möglich gegen die Uhr. Combos geben Zeit, Fehler kosten Sekunden.",
-        '<div class="modus-zahl">' + rekord("sprint60:" + b) + '</div><div class="modus-info">Rekord 1 Minute · 3 Minuten: ' + rekord("sprint180:" + b) + "</div>",
-        '<button class="knopf primaer" data-aktion="sprint" data-dauer="60"' + aus + '>1 Minute</button><button class="knopf" data-aktion="sprint" data-dauer="180"' + aus + ">3 Minuten</button>") +
-      "</div>";
-    h += '<details class="erklaerung"><summary>So werden die Antworten mit deiner Wertung schwerer</summary>' + stufenTabelle(sp.r) + "</details>";
-    h += "<h2>Lernen</h2>";
-    h += '<div class="kennzahlen">' +
-      '<div class="kennzahl"><b>' + z.gesamt + '</b><span>Fragen insgesamt</span></div>' +
-      '<div class="kennzahl"><b>' + z.faellig + '</b><span>heute fällig</span></div>' +
-      '<div class="kennzahl"><b>' + z.sicher + '</b><span>sicher</span></div>' +
-      '<div class="kennzahl"><b>' + z.schwach + '</b><span>schwach</span></div></div>';
-    h += '<div class="knopfreihe"><button class="knopf" data-aktion="lernen-alle">Karteikarten: alle fälligen</button>' +
-      '<button class="knopf" data-aktion="pruefung-alle">Prüfungssimulation (20 Fragen, frei)</button></div>';
-    h += '<div class="kacheln">';
-    FB.faecher.forEach(function (f) {
-      var zf = zaehle(f.karten || []);
-      h += '<article class="kachel" style="--fachfarbe:' + esc(f.farbe || "") + '">' +
-        "<h3>" + esc(f.name) + "</h3>" +
-        (f.untertitel ? '<p class="info">' + esc(f.untertitel) + "</p>" : "") +
-        (pruefungText(f) ? '<p class="info">📅 ' + esc(pruefungText(f)) + "</p>" : "") +
-        '<p class="info">' + zf.gesamt + " Fragen · " + zf.faellig + " fällig · " + zf.sicher + " sicher</p>" +
-        balken(zf) +
-        '<p class="info">♟ ' + spieler(f.id).r + " · " + esc(rang(spieler(f.id).r)) + " · 🔥 " + rekord("serie:" + f.id) + " · ⚡ " + rekord("sprint60:" + f.id) + "</p>" +
-        '<div class="zeile"><a class="knopf primaer klein" href="' + esc(adresse("fach", f.id)) + '">Öffnen</a>' +
-        '<button class="knopf klein" data-aktion="lernen" data-fach="' + esc(f.id) + '"' + (zf.gesamt ? "" : " disabled") + ">Karteikarten</button>" +
-        '<button class="knopf klein" data-aktion="pruefung" data-fach="' + esc(f.id) + '"' + (zf.gesamt ? "" : " disabled") + ">Prüfung</button>" +
-        ((f.schemata || []).length ? '<a class="knopf klein" href="' + esc(adresse("schemata", f.id)) + '">' + esc(SCHEMA_NAME) + '</a>' : "") + "</div>" +
-        "</article>";
-    });
-    h += "</div>" + '<p style="margin-top:14px">' + LEGENDE + "</p>";
-    app.innerHTML = h;
-  }
-
-  /* ---------- Fachseite ---------- */
-  function zeigeFach(id) {
-    var f = fachVon(id);
-    if (!f) { app.innerHTML = '<p>Fach nicht gefunden. <a href="#start">Zur Übersicht</a></p>'; return; }
-    var fl = fachFilter(id), karten = gefilterteKarten(f), z = zaehle(karten), sp = spieler(id);
-    var hatPf = (f.karten || []).some(function (k) { return k.pruefungsfrage; });
-    var aus = z.gesamt ? "" : " disabled", spielAus = spielPool(id).length ? "" : " disabled";
-    var h = '<p><a href="#start">← Alle Fächer</a></p><h1>' + esc(f.name) + "</h1>";
-    h += '<p class="unter">' + esc(f.untertitel || "") + (pruefungText(f) ? " · Prüfung: " + esc(pruefungText(f)) : "") + "</p>";
-    if (f.hinweis) h += '<div class="box">' + md(f.hinweis) + "</div>";
-    if ((f.schemata || []).length) {
-      h += '<h2>' + esc(SCHEMA_NAME) + '</h2><div class="box schema-hinweis"><p>' + esc(txt("schemaKurz", "Aufbau Schritt für Schritt üben: Teile der richtigen Ebene zuordnen, den genauen Wortlaut treffen und Aufgaben Schritt für Schritt lösen.")) + '</p>' +
-        '<a class="knopf primaer" href="' + esc(adresse("schemata", id)) + '">' + esc(SCHEMA_NAME) + ' öffnen (' + f.schemata.length + ')</a></div>';
-    }
-    h += "<h2>Themen</h2><div class=\"chips\">";
-    themenVon(f).forEach(function (t) {
-      var n = (f.karten || []).filter(function (k) { return k.thema === t; }).length;
-      h += '<button class="chip" data-thema="' + esc(t) + '" aria-pressed="' + (fl.themen.indexOf(t) >= 0) + '">' + esc(t) + "<small>" + n + "</small></button>";
-    });
-    h += "</div>";
-    if (hatPf) h += '<label class="schalter"><input type="checkbox" id="nurPf"' + (fl.nurPruefung ? " checked" : "") + "> " + esc(txt("nurPruefungsfragen", "nur angekündigte Prüfungsfragen")) + "</label>";
-    if (fl.themen.length) h += '<button class="knopf klein" data-aktion="filter-weg">Themenfilter aufheben</button>';
-    h += "<h2>Spielen</h2>";
-    if (spielAus) h += '<p class="hinweis">' + esc(KEIN_SPIEL) + "</p>";
-    h += '<div class="knopfreihe">' +
-      '<button class="knopf primaer" data-aktion="training" data-bereich="' + esc(id) + '"' + spielAus + ">♟ Training (" + sp.r + ")</button>" +
-      '<button class="knopf" data-aktion="serie" data-bereich="' + esc(id) + '"' + spielAus + ">🔥 Serie (Rekord " + rekord("serie:" + id) + ")</button>" +
-      '<button class="knopf" data-aktion="sprint" data-dauer="60" data-bereich="' + esc(id) + '"' + spielAus + ">⚡ Sprint 1 Minute (Rekord " + rekord("sprint60:" + id) + ")</button>" +
-      '<button class="knopf" data-aktion="sprint" data-dauer="180" data-bereich="' + esc(id) + '"' + spielAus + ">⚡ 3 Minuten</button></div>";
-    h += "<h2>Lernen</h2>";
-    h += '<div class="kennzahlen"><div class="kennzahl"><b>' + z.gesamt + '</b><span>Fragen in Auswahl</span></div>' +
-      '<div class="kennzahl"><b>' + z.faellig + '</b><span>fällig</span></div>' +
-      '<div class="kennzahl"><b>' + z.neu + '</b><span>neu</span></div>' +
-      '<div class="kennzahl"><b>' + z.sicher + '</b><span>sicher</span></div></div>' + balken(z) + '<p style="margin:8px 0 0">' + LEGENDE + "</p>";
-    h += '<div class="knopfreihe">' +
-      '<button class="knopf" data-aktion="lernen" data-fach="' + esc(id) + '"' + aus + ">Karteikarten (fällige)</button>" +
-      '<button class="knopf" data-aktion="pruefung" data-fach="' + esc(id) + '" data-anzahl="10"' + aus + ">Prüfung: 10 Fragen</button>" +
-      '<button class="knopf" data-aktion="pruefung" data-fach="' + esc(id) + '" data-anzahl="0"' + aus + ">Prüfung: alle " + z.gesamt + "</button>" +
-      '<button class="knopf" data-aktion="schwache" data-fach="' + esc(id) + '"' + (z.schwach ? "" : " disabled") + ">Nur schwache (" + z.schwach + ")</button>" +
-      '<a class="knopf" href="' + esc(adresse("liste", id)) + '">Alle durchsehen</a></div>';
-    app.innerHTML = h;
-    app.querySelectorAll("[data-thema]").forEach(function (c) {
-      c.onclick = function () {
-        var t = c.getAttribute("data-thema"), pos = fl.themen.indexOf(t);
-        if (pos >= 0) fl.themen.splice(pos, 1); else fl.themen.push(t);
-        zeigeFach(id);
-      };
-    });
-    var nurPf = document.getElementById("nurPf");
-    if (nurPf) nurPf.onchange = function () { fl.nurPruefung = nurPf.checked; zeigeFach(id); };
   }
 
   /* ---------- Liste ---------- */
@@ -526,7 +397,9 @@
   function bewerte(note) {
     var k = sitzung.warteschlange[sitzung.pos];
     registriere();
+    zaehleAntwort(k, note === 2);
     lernbewertung(k, note);
+    xpGeben(note === 2 ? XP.gewusst : note === 1 ? XP.teilweise : 0);
     sitzung.ergebnisse.push({ karte: k, note: note });
     // Im Lernmodus kommen nicht gewusste Karten in dieser Sitzung einmal wieder
     if (sitzung.modus === "lernen" && note === 0 && !sitzung.wiederholt[k.id]) {
@@ -548,9 +421,10 @@
       protokolliere({ titel: sitzung.titel, modus: sitzung.modus, anzahl: e.length, gewusst: z[2], teilweise: z[1], nicht: z[0] });
       sitzung.gespeichert = true;
     }
-    var h = '<div class="abfrage"><h1>' + (sitzung.modus === "pruefung" ? "Prüfung beendet" : "Lernrunde beendet") + "</h1>" +
+    var h = '<div class="abfrage"><div class="ergebnis-karte box"><h1>' + (sitzung.modus === "pruefung" ? "Prüfung beendet" : "Lernrunde beendet") + "</h1>" +
       '<p class="unter">' + esc(sitzung.titel) + " · " + e.length + " Antworten · ca. " + minuten + " min</p>" +
       '<div class="note">' + Math.round(punkte * 100) + " %</div>" +
+      '<span class="xp-gewinn">+' + (z[2] * XP.gewusst + z[1] * XP.teilweise) + " XP</span></div>" +
       '<div class="ergebnis-zahlen"><div><b style="color:var(--gut)">' + z[2] + "</b>gewusst</div>" +
       '<div><b style="color:var(--mittel)">' + z[1] + "</b>teilweise</div>" +
       '<div><b style="color:var(--schlecht)">' + z[0] + "</b>nicht gewusst</div></div>";
@@ -565,7 +439,7 @@
     }
     h += '<div class="knopfreihe">' + (offen.length ? '<button class="knopf primaer" data-aktion="nochmal-offen">Diese ' + offen.length + " gleich wiederholen</button>" : "") +
       (sitzung.fachId ? '<a class="knopf" href="' + esc(adresse("fach", sitzung.fachId)) + '">Zum Fach</a>' : "") +
-      '<a class="knopf" href="#start">Zur Übersicht</a></div></div>';
+      '<a class="knopf" href="#lernen">Zum Lernen</a></div></div>';
     sitzung.offen = offen;
     app.innerHTML = h;
   }
@@ -630,7 +504,7 @@
     t.punkte += diff; t.anzahl++; if (note === 2) t.richtig++;
     t.letzte = { diff: diff, schnell: schnell, meldung: meldung, sek: Math.round(dauer / 1000), note: note };
     t.bewertet = true; t.aufgedeckt = true;
-    if (t.optionen) mcBewertung(k, note === 2, t.stufe); else { registriere(); lernbewertung(k, note); }
+    if (t.optionen) mcBewertung(k, note === 2, t.stufe); else { registriere(); zaehleAntwort(k, note === 2); lernbewertung(k, note); xpGeben(note === 2 ? XP.gewusst : note === 1 ? XP.teilweise : 0); }
     zeigeTraining();
   }
   function waehleTraining(i) {
@@ -893,73 +767,13 @@
     app.innerHTML = h;
   }
 
-  /* ---------- Fortschritt & Daten ---------- */
-  function schwachText() {
-    var zeilen = [];
-    FB.faecher.forEach(function (f) {
-      var s = (f.karten || []).filter(function (k) { var st = status(k); return st === "schwach" || (st === "lernt" && (stand.karten[k.id].falsch || 0) > 0); });
-      if (!s.length) return;
-      zeilen.push("## " + f.name);
-      s.forEach(function (k) { zeilen.push("- " + k.frage + " (" + (k.thema || "") + ")"); });
-      zeilen.push("");
-    });
-    if (!zeilen.length) return "";
-    return "Fächerbündel – meine schwachen Fragen (Stand " + heuteIso() + "). Bitte frag mich diese ab:\n\n" + zeilen.join("\n");
-  }
-  function uebernimmStand(text) {
+  function uebernimmStand(text, anker) {
     var neu;
     try { neu = JSON.parse(text); if (!neu || typeof neu !== "object" || !neu.karten) throw new Error("kein Lernstand"); }
     catch (e) { melde("Das ist kein gültiger Lernstand. Bitte den ganzen kopierten Text einfügen."); return; }
-    rueckfrage(document.querySelector("#sicherung .knopfreihe"), "Aktuellen Lernstand durch den neuen ersetzen?", "Ersetzen", function () {
-      stand = vervollstaendige(neu); speichere(); zeigeDaten(); melde("Lernstand übernommen.");
+    rueckfrage(anker || app, "Aktuellen Lernstand durch den neuen ersetzen?", "Ersetzen", function () {
+      stand = vervollstaendige(neu); speichere(); route(); melde("Lernstand übernommen.");
     });
-  }
-  function zeigeDaten() {
-    var h = "<h1>Fortschritt &amp; Daten</h1><p class=\"unter\">Alles bleibt lokal in diesem Browser. 🔥 " + lerntageInFolge() + " Lerntage in Folge.</p>";
-    h += '<h2>Wertungen und Rekorde</h2><table class="verlauf"><tr><th>Bereich</th><th>♟ Wertung</th><th>Rang</th><th>🔥 Serie</th><th>⚡ 1 min</th><th>⚡ 3 min</th></tr>';
-    ["alle"].concat(FB.faecher.map(function (f) { return f.id; })).forEach(function (b) {
-      var sp = spieler(b);
-      h += "<tr><td>" + esc(bereichTitel(b)) + "</td><td>" + sp.r + " <small>(Bestwert " + (sp.best || sp.r) + ")</small></td><td>" + esc(rang(sp.r)) +
-        "</td><td>" + rekord("serie:" + b) + "</td><td>" + rekord("sprint60:" + b) + "</td><td>" + rekord("sprint180:" + b) + "</td></tr>";
-    });
-    h += "</table>";
-    h += "<h2>Karteikasten je Fach</h2>";
-    FB.faecher.forEach(function (f) {
-      var z = zaehle(f.karten || []);
-      h += '<div class="box" style="border-left:5px solid ' + esc(f.farbe || "var(--akzent)") + '"><h3>' + esc(f.name) + "</h3>" +
-        "<p>" + z.gesamt + " Fragen · " + z.sicher + " sicher · " + z.lernt + " am Lernen · " + z.schwach + " schwach · " + z.neu + " neu</p>" + balken(z) + "</div>";
-    });
-    h += "<h2>Letzte Runden</h2>";
-    if (stand.verlauf.length) {
-      h += '<table class="verlauf"><tr><th>Datum</th><th>Runde</th><th>Fragen</th><th>Ergebnis</th></tr>';
-      stand.verlauf.slice(0, 25).forEach(function (v) {
-        var pr = v.anzahl ? Math.round(100 * (v.gewusst + 0.5 * v.teilweise) / v.anzahl) : 0;
-        h += "<tr><td>" + esc(new Date(v.datum).toLocaleString("de-AT", { dateStyle: "short", timeStyle: "short" })) + "</td><td>" + esc(v.titel) +
-          "</td><td>" + v.anzahl + "</td><td>" + pr + " %</td></tr>";
-      });
-      h += "</table>";
-    } else h += '<p class="hinweis">Noch keine Runden.</p>';
-    h += '<div class="box"><h3>Schwache Fragen für die KI</h3><p>Kopiert eine Liste deiner schwachen Fragen. In den Chat mit einer KI einfügen, dann fragt sie dich gezielt ab.</p>' +
-      '<button class="knopf" data-aktion="schwach-kopieren">Liste kopieren</button><span class="meldung" id="kopiert"></span>' +
-      '<textarea class="eigene" id="schwachtext" style="margin-top:10px" readonly hidden></textarea></div>';
-    h += '<div class="box" id="sicherung"><h3>Sicherung</h3><p>Den Lernstand sichern oder auf ein anderes Gerät oder in einen anderen Browser übernehmen: ' +
-      "hier kopieren, dort unter „Lernstand einfügen“ einsetzen. Oder als Datei sichern und anderswo einspielen.</p>" +
-      '<div class="knopfreihe"><button class="knopf" data-aktion="stand-kopieren">Lernstand kopieren</button>' +
-      '<button class="knopf" data-aktion="stand-einfuegen">Lernstand einfügen</button>' +
-      (EINGEBETTET ? "" : '<button class="knopf" data-aktion="export">Als Datei sichern</button>') +
-      '<label class="knopf">Datei einspielen<input type="file" id="importdatei" accept="application/json,.json" hidden></label>' +
-      '<button class="knopf" data-aktion="zuruecksetzen">Alles zurücksetzen</button></div>' +
-      '<span class="meldung" id="stand-meldung"></span><textarea id="standtext" readonly hidden></textarea>' +
-      '<div class="einfuegen" id="einfuegen" hidden><textarea id="standeingabe" placeholder="Kopierten Lernstand hier einfügen"></textarea>' +
-      '<div class="knopfreihe"><button class="knopf primaer" data-aktion="stand-uebernehmen">Übernehmen</button></div></div></div>';
-    app.innerHTML = h;
-    document.getElementById("importdatei").onchange = function (ev) {
-      var datei = ev.target.files[0];
-      if (!datei) return;
-      var r = new FileReader();
-      r.onload = function () { uebernimmStand(r.result); };
-      r.readAsText(datei);
-    };
   }
 
   /* ---------- Meldungen, Rückfragen, Kopieren ----------
@@ -1102,6 +916,7 @@
     var u = schemaStand(sp.id)[sp.art] || (schemaStand(sp.id)[sp.art] = { sterne: 0, versuche: 0 });
     u.versuche = (u.versuche || 0) + 1; u.sterne = Math.max(u.sterne || 0, st); u.letzteFehler = sp.fehler;
     registriere();
+    xpGeben(XP.schema * st);
     protokolliere({ titel: sp.def.titel + " – " + UEBUNGEN[sp.art] + " (" + st + "★)", modus: "schema",
       anzahl: gesamt, gewusst: gesamt - sp.fehler, teilweise: 0, nicht: sp.fehler });
     speichere();
@@ -1201,17 +1016,19 @@
   /* Adressen sind einfache Namen wie #training oder #fach-deutsch, weil manche Einbettungen nur solche
      weitergibt. Ältere Lesezeichen der Form #/fach/deutsch funktionieren weiter. */
   function adresse(seite, id) { return "#" + seite + (id ? "-" + id : ""); }
+  var SEITEN_MIT_ID = "fach|liste|schemata|schema|ansehen|einordnen|wortlaut|fall|pfad|stunde|thema|einheit|notiz|tests|schwaechen";
   function ziel() {
-    var h = location.hash.replace(/^#\/?/, "");
-    try { h = decodeURIComponent(h); } catch (e) { /* ungültige Kodierung: so lassen */ }
-    var t = h.split("/");
-    if (t.length > 1) h = t[0] + (t[1] ? "-" + t[1] : "");
-    var m = h.match(/^(fach|liste|schemata|schema|ansehen|einordnen|wortlaut|fall)-(.+)$/);
-    return m ? { seite: m[1], id: m[2] } : { seite: h || "start", id: null };
+    var h = location.hash.replace(/^#/, "");
+    if (h.charAt(0) === "/") { var t = h.slice(1).split("/"); h = t[0] + (t[1] ? "-" + t[1] : ""); } // alte Lesezeichen #/fach/x
+    var m = h.match(new RegExp("^(" + SEITEN_MIT_ID + ")-(.+)$"));
+    var id = m ? m[2] : null;
+    if (id) { try { id = decodeURIComponent(id); } catch (e) { /* ungültige Kodierung: so lassen */ } }
+    return m ? { seite: m[1], id: id } : { seite: h || "start", id: null };
   }
   function seite() { return ziel().seite; }
   function waehleOption(i) {
     var s = seite();
+    if (FB.optionen[s]) { FB.optionen[s](i); return; }
     if (s === "training") waehleTraining(i);
     else if (s === "serie") waehleSerie(i);
     else if (s === "sprint") waehleSprint(i);
@@ -1221,11 +1038,12 @@
     var opt = ev.target.closest("[data-option]");
     if (opt) { waehleOption(+opt.getAttribute("data-option")); return; }
     var wahl = ev.target.closest("[data-bereich-wahl]");
-    if (wahl) { stand.bereich = wahl.getAttribute("data-bereich-wahl"); speichere(); zeigeStart(); return; }
+    if (wahl) { stand.bereich = wahl.getAttribute("data-bereich-wahl"); speichere(); route(); return; }
     var el = ev.target.closest("[data-aktion]");
     if (!el) return;
     var a = el.getAttribute("data-aktion"), fid = el.getAttribute("data-fach"), f = fid && fachVon(fid);
     var b = el.getAttribute("data-bereich") || stand.bereich;
+    if (FB.aktionen[a]) { FB.aktionen[a](el, ev); return; }
     if (a === "training") starteTraining(b);
     else if (a === "serie") starteSerie(b);
     else if (a === "sprint") starteSprint(b, +(el.getAttribute("data-dauer") || 60));
@@ -1254,27 +1072,6 @@
     else if (a === "ueberspringen") { var k = sitzung.warteschlange.splice(sitzung.pos, 1)[0]; sitzung.warteschlange.push(k); sitzung.entwurf = ""; zeigeAbfrage(); }
     else if (a === "beenden") zeigeErgebnis();
     else if (a === "nochmal-offen") starte("lernen", mische(sitzung.offen), sitzung.titel + " – Wiederholung", sitzung.fachId);
-    else if (a === "schwach-kopieren") {
-      var t = schwachText(), m = document.getElementById("kopiert");
-      if (!t) { m.textContent = "Noch keine schwachen Fragen."; return; }
-      kopiere(t, document.getElementById("schwachtext"), m, "Kopiert.");
-    }
-    else if (a === "stand-kopieren") kopiere(JSON.stringify(stand), document.getElementById("standtext"), document.getElementById("stand-meldung"),
-      "Kopiert. In der anderen Fassung unter „Lernstand einfügen“ einsetzen.");
-    else if (a === "stand-einfuegen") { document.getElementById("einfuegen").hidden = false; document.getElementById("standeingabe").focus(); }
-    else if (a === "stand-uebernehmen") uebernimmStand(document.getElementById("standeingabe").value);
-    else if (a === "export") {
-      var blob = new Blob([JSON.stringify(stand, null, 1)], { type: "application/json" });
-      var link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = "faecherbuendel-lernstand-" + heuteIso() + ".json";
-      document.body.appendChild(link); link.click(); link.remove();
-    }
-    else if (a === "zuruecksetzen") {
-      rueckfrage(el.closest(".knopfreihe"), "Wirklich den gesamten Lernstand löschen? Das lässt sich nicht rückgängig machen.", "Ja, alles löschen", function () {
-        stand = vervollstaendige({}); speichere(); zeigeDaten(); melde("Lernstand gelöscht.");
-      });
-    }
   });
 
   document.addEventListener("keydown", function (ev) {
@@ -1286,6 +1083,7 @@
       return;
     }
     var s = seite(), ziffer = /^[1-5]$/.test(ev.key) ? +ev.key - 1 : -1, weiterTaste = ev.key === "Enter" || ev.key === " ";
+    if (FB.tasten[s]) { if (FB.tasten[s](ev, ziffer, weiterTaste) === true) ev.preventDefault(); return; }
     if (s === "training" && training) {
       if (ev.key === "m" || ev.key === "M") { ev.preventDefault(); wechsleForm(training.optionen ? "frei" : "auswahl"); }
       else if (training.bewertet && weiterTaste) { ev.preventDefault(); weiterTraining(); }
@@ -1308,23 +1106,64 @@
   });
 
   /* ---------- Routing ---------- */
+  var NAV = { start: "start", faecher: "faecher", fach: "faecher", pfad: "faecher", stunde: "faecher", thema: "faecher", einheit: "faecher", liste: "faecher",
+    schemata: "faecher", schema: "faecher", ansehen: "faecher", einordnen: "faecher", wortlaut: "faecher", fall: "faecher",
+    lernen: "lernen", schwaechen: "lernen", runde: "lernen", abfrage: "lernen", training: "lernen", serie: "lernen", sprint: "lernen",
+    tests: "tests", probetest: "tests", einstellungen: "einstellungen", obsidian: "obsidian", notiz: "obsidian", daten: "daten" };
+  function markiereNav(s) {
+    document.querySelectorAll("[data-nav]").forEach(function (a) {
+      if (a.getAttribute("data-nav") === (NAV[s] || "")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+  }
   function route() {
-    var z = ziel();
+    var z = ziel(), einst = document.getElementById("einstellungen-seite");
     window.scrollTo(0, 0);
-    if (z.seite === "fach") zeigeFach(z.id);
+    markiereNav(z.seite);
+    if (einst) einst.hidden = z.seite !== "einstellungen";
+    app.hidden = z.seite === "einstellungen";
+    if (z.seite === "einstellungen") { if (FB.einstellungenAnzeigen) FB.einstellungenAnzeigen(); return; }
+    if (FB.seiten[z.seite]) FB.seiten[z.seite](z.id);
+    else if (z.seite === "fach") (FB.seiten.fach || zeigeListe)(z.id);
     else if (z.seite === "liste") zeigeListe(z.id);
     else if (z.seite === "schemata") zeigeSchemaliste(z.id);
     else if (z.seite === "schema") zeigeSchema(z.id);
     else if (z.seite === "ansehen") zeigeAnsehen(z.id);
     else if (z.seite === "einordnen" || z.seite === "wortlaut" || z.seite === "fall") zeigeUebung(z.seite, z.id);
     else if (z.seite === "abfrage") zeigeAbfrage();
-    else if (z.seite === "daten") zeigeDaten();
     else if (z.seite === "training") zeigeTraining();
     else if (z.seite === "serie") zeigeSerie();
     else if (z.seite === "sprint") zeigeSprint();
-    else zeigeStart();
+    else if (FB.seiten.start) FB.seiten.start();
+    else app.innerHTML = '<p class="hinweis">Die Oberfläche (lernen.js) wurde nicht geladen.</p>';
   }
   window.addEventListener("hashchange", route);
+
+  /* ---------- Darstellung ---------- */
+  function setzeTheme(t) {
+    stand.theme = t === "light" || t === "dark" ? t : "auto"; speichere();
+    if (stand.theme === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", stand.theme);
+  }
+  setzeTheme(stand.theme);
+
+  /* ---------- Registrierung für die anderen Dateien ---------- */
+  FB.seiten = FB.seiten || {}; FB.aktionen = FB.aktionen || {}; FB.tasten = FB.tasten || {}; FB.optionen = FB.optionen || {};
+  FB.option = function (seiteName, handler) { FB.optionen[seiteName] = handler; };
+  FB.seite = function (name, render) { FB.seiten[name] = render; };
+  FB.aktion = function (name, handler) { FB.aktionen[name] = handler; };
+  FB.taste = function (seiteName, handler) { FB.tasten[seiteName] = handler; };
+  FB.kern = {
+    get stand() { return stand; }, setStand: function (neu) { stand = vervollstaendige(neu); speichere(); }, vervollstaendige: vervollstaendige, speichere: speichere,
+    esc: esc, md: md, inline: inline, mische: mische, heute: heute, heuteIso: heuteIso, datumPlus: datumPlus, isoDatum: isoDatum, vorzeichen: vorzeichen,
+    alleKarten: alleKarten, fachVon: fachVon, pruefungText: pruefungText, status: status, istFaellig: istFaellig, zaehle: zaehle, balken: balken, LEGENDE: LEGENDE,
+    STARTWERTUNG: STARTWERTUNG, ANTWORTSTUFEN: ANTWORTSTUFEN, rang: rang, stufeFuerWertung: stufeFuerWertung, spieler: spieler, wertungText: wertungText, kartenWertung: kartenWertung,
+    kurzVon: kurzVon, baueOptionen: baueOptionen, optionenHtml: optionenHtml, kartenKopf: kartenKopf, musterantwort: musterantwort,
+    lernbewertung: lernbewertung, mcBewertung: mcBewertung, zaehleAntwort: zaehleAntwort, registriere: registriere, XP: XP, xpGeben: xpGeben, xpHeute: xpHeute,
+    lerntageInFolge: lerntageInFolge, rekord: rekord, neuerRekord: neuerRekord, protokolliere: protokolliere,
+    fachFilter: fachFilter, gefilterteKarten: gefilterteKarten, themenVon: themenVon, bereichTitel: bereichTitel, poolFuer: poolFuer, spielPool: spielPool, KEIN_SPIEL: KEIN_SPIEL, bereichChips: bereichChips,
+    starte: starte, lernSatz: lernSatz, starteTraining: starteTraining, starteSerie: starteSerie, starteSprint: starteSprint,
+    SCHEMA_NAME: SCHEMA_NAME, UEBUNGEN: UEBUNGEN, uebungBest: uebungBest, sterneHtml: sterneHtml, sterneFuer: sterneFuer,
+    adresse: adresse, ziel: ziel, seite: seite, route: route, melde: melde, rueckfrage: rueckfrage, kopiere: kopiere, uebernimmStand: uebernimmStand, setzeTheme: setzeTheme, EINGEBETTET: EINGEBETTET
+  };
 
   /* ---------- Fächer laden ---------- */
   function ladeDateien(liste, fertig) {
@@ -1350,6 +1189,8 @@
     });
     if (fehler.length) console.warn("Nicht geladen:", fehler);
     if (stand.bereich !== "alle" && !fachVon(stand.bereich)) stand.bereich = "alle";
+    FB.geladen = true;
+    if (FB.kopfAktualisieren) FB.kopfAktualisieren();
     route();
   });
 })();
