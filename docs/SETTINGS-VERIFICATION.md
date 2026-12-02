@@ -241,3 +241,15 @@ the absence of every vulnerability.
   answered at 14:26, Gemma was loaded with context 24576 / parallel 1 at 14:28, and 8765 answered
   at 14:28. Both servers listen on 127.0.0.1 only; `/api/state` lists all 16 jobs and the 64-file
   import limit. A second run at 14:31 with everything up changed nothing (one app instance).
+
+### Live browser check of the real DIC lesson quiz (2 Dec 2026, 14:4x)
+
+- Target: live app on 127.0.0.1:8765 (autostarted backend), real DIC docx lesson job
+  (Done 1 Dec 16:06, local Gemma 4 12B). Headless Chromium, own profile, read-only.
+- All 8 cards of the lesson are served in the DIC subject (8/8). Training mode was played
+  until every one of the 8 cards had appeared; the stored correct answer was offered among the
+  options each time and the app judged all 8 answers correct.
+- No page errors or console errors; no broken formula escapes or control characters in the
+  question text.
+- Script lives outside the repository (user data `test-tools/live/`) because it reads private
+  lesson data.
