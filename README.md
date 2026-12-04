@@ -161,6 +161,14 @@ Use **Fortschritt & Daten** to export/import it. File URLs, localhost and 127.0.
 have different browser storage origins; export/import when changing addresses.
 The app's data directory does not back up browser progress automatically.
 
+### Updating
+
+Because your data lives outside the source folder, updating never touches it:
+`git pull --ff-only` in the app folder (or extract a newer download over it).
+HTML, CSS and JavaScript changes apply on the next page reload; changes under
+`pipeline/` apply after restarting the launcher. Keep private data out of the app
+folder so a scheduled pull can update it unattended.
+
 Record only with the necessary permission. Do not upload other people's personal
 data or copyrighted teaching materials to a cloud provider without permission.
 
