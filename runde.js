@@ -46,6 +46,15 @@
     location.hash = "#runde";
     zeige();
   }
+  FB.aktion("runde-kurz", function () {
+    starteRunde({ art: "kurz", titel: K.txt("kurzrunde", "Kurzrunde"), sofort: true, zurueck: "#start",
+      schritte: K.kurzrunde(K.alleKarten()).map(function (k) { return frageSchritt(k, "abruf"); }) });
+  });
+  FB.aktion("runde-neu", function () {
+    var fresh = K.alleKarten().filter(function (k) { return K.status(k) === "neu"; });
+    starteRunde({ art: "ueben", titel: "Neue Karten", sofort: true, zurueck: "#start",
+      schritte: K.mische(fresh).slice(0, 5).map(function (k) { return frageSchritt(k, "abruf"); }) });
+  });
   FB.aktion("runde-einheit", function (el) {
     var x = einheitFinden(el.getAttribute("data-einheit"));
     if (!x) return;
@@ -145,7 +154,7 @@
     if (r.sofort && sch.bewertet) {
       var feedback = sch.note === 2 ? "Selbsteinschätzung: Gewusst. +" + K.XP.gewusst + " XP" :
         sch.note === 1 ? (assisted ? "Mit Hilfe richtig: teilweise gewusst. " : "Selbsteinschätzung: Teilweise. ") + "+" + K.XP.teilweise + " XP" :
-        (assisted ? "Nicht richtig." : "Nicht gewusst.") + " Vergleiche mit der Musterantwort." + (sch.wiederholung ? "" : " Die Frage kommt in dieser Runde noch einmal.");
+        (assisted ? "Nicht richtig." : "Nicht gewusst.") + " Vergleiche mit der Musterantwort." + (sch.wiederholung || r.art === "kurz" ? "" : " Die Frage kommt in dieser Runde noch einmal.");
       h += '<div role="status" class="rueckmeldung ' + (sch.note === 2 ? "plus" : sch.note === 1 ? "" : "minus") + '">' + feedback + "</div>";
     }
     if (r.sofort && (sch.aufgedeckt || sch.bewertet)) h += K.musterantwort(k);
@@ -186,15 +195,32 @@
   }
 
   /* ---------- Answering ---------- */
+  // Only the Home review has a dated prior attempt, no explanation and one pass.
+  // Persist the counters together with the existing card update, never the draft.
+  function recordReview(sch, note) {
+    var s = stand(), today = K.heuteIso(), rows = s.kurzrunden || (s.kurzrunden = []);
+    var row = rows.find(function (item) { return item.tag === today; });
+    if (!row) {
+      row = { tag: today, frei: 0, teilweise: 0, hilfe: 0, nicht: 0 };
+      rows.unshift(row);
+      if (rows.length > 7) rows.pop();
+    }
+    if (!note) row.nicht++;
+    else if (sch.form === "mc") row.hilfe++;
+    else if (note === 1) row.teilweise++;
+    else row.frei++;
+  }
   function werte(sch, note) {
     var r = runde, k = sch.karte;
+    if (sch.bewertet || (r.vorbei && r.sofort)) return;
+    if (r.art === "kurz" && K.kurzrunde([k]).length) recordReview(sch, note);
     sch.note = note; sch.bewertet = true; sch.aufgedeckt = true;
     // A correct assisted attempt is partial recall, not a scored test choice.
     if (!r.sofort && sch.form === "mc") K.mcBewertung(k, note === 2, stufeFuer(k._fach));
     else { K.registriere(); K.zaehleAntwort(k, note === 2); K.lernbewertung(k, note); K.xpGeben(note === 2 ? K.XP.gewusst : note === 1 ? K.XP.teilweise : 0); }
     r.xp += !r.sofort && sch.form === "mc" ? (note === 2 ? K.XP.mc : 0) : (note === 2 ? K.XP.gewusst : note === 1 ? K.XP.teilweise : 0);
     // Practice: a wrong answer comes back a few steps later, once
-    if (r.sofort && note === 0 && !sch.wiederholung) {
+    if (r.sofort && r.art !== "kurz" && note === 0 && !sch.wiederholung) {
       var neu = frageSchritt(k, "abruf"); neu.wiederholung = true;
       r.schritte.splice(Math.min(r.schritte.length, r.i + 4), 0, neu);
     }
@@ -304,11 +330,24 @@
   function zeigeErgebnis() {
     var r = runde, e = r.ergebnis, f = r.fachId ? K.fachVon(r.fachId) : null, minuten = Math.max(1, Math.round((Date.now() - r.start) / 60000));
     var lob = e.quote >= 90 ? "Hervorragend – das sitzt." : e.quote >= 70 ? "Gut gemacht!" : e.quote >= 50 ? "Solide Basis, die Fehler lohnen einen zweiten Blick." : "Noch wackelig – lies die Erklärungen und übe die Fragen noch einmal.";
-    var h = '<div class="abfrage"><div class="ergebnis-karte box"' + (f ? U.fachStyle(f) : "") + "><h1>" + esc(r.titel) + "</h1><p class=\"unter\">" + e.fragen.length + " Fragen · ca. " + minuten + " min</p>";
+    var count = e.fragen.length, summary = count + (count === 1 ? " Frage" : " Fragen");
+    if (r.art === "kurz") {
+      var rated = e.richtig + e.teils + e.falsch;
+      if (rated < count) summary = rated + " von " + summary + " bewertet";
+    }
+    var h = '<div class="abfrage"><div class="ergebnis-karte box"' + (f ? U.fachStyle(f) : "") + "><h1>" + esc(r.titel) + "</h1><p class=\"unter\">" + summary + " · ca. " + minuten + " min</p>";
     if (r.art === "probetest") h += '<div class="schulnote n' + schulnote(e.quote) + '">' + schulnote(e.quote) + "</div><p class=\"hinweis\">Note nach österreichischem Schlüssel (1 ab 90 %, 2 ab 78 %, 3 ab 64 %, 4 ab 50 %)</p>";
     else if (r.art === "pruefen") h += '<div class="schema-ergebnis" style="justify-content:center">' + K.sterneHtml(e.quote >= 90 ? 3 : e.quote >= 70 ? 2 : e.quote >= 50 ? 1 : 0) + "</div>";
-    h += '<div class="note">' + e.quote + " %</div><p>" + esc(lob) + '</p><span class="xp-gewinn">+' + r.xp + " XP" + (e.bonus ? " (davon " + e.bonus + " Bonus)" : "") + "</span></div>";
-    h += '<div class="ergebnis-zahlen"><div><b style="color:var(--gut)">' + e.richtig + "</b>richtig</div><div><b style=\"color:var(--mittel)\">" + e.teils + "</b>teilweise</div><div><b style=\"color:var(--schlecht)\">" + e.falsch + "</b>falsch</div></div>";
+    if (r.art === "kurz") {
+      var graded = e.fragen.filter(function (s) { return s.bewertet; });
+      var assisted = graded.filter(function (s) { return s.form === "mc" && s.note === 1; }).length;
+      h += '<h2>' + e.richtig + " von " + graded.length + " ohne Hilfe gewusst</h2><p>Deine Einschätzung · " +
+        (e.teils - assisted) + " teilweise · " + assisted + " mit Auswahlhilfe richtig · " + e.falsch +
+        ' nicht gewusst</p><span class="xp-gewinn">+' + r.xp + " XP</span></div>";
+    } else {
+      h += '<div class="note">' + e.quote + " %</div><p>" + esc(lob) + '</p><span class="xp-gewinn">+' + r.xp + " XP" + (e.bonus ? " (davon " + e.bonus + " Bonus)" : "") + "</span></div>";
+      h += '<div class="ergebnis-zahlen"><div><b style="color:var(--gut)">' + e.richtig + "</b>richtig</div><div><b style=\"color:var(--mittel)\">" + e.teils + "</b>teilweise</div><div><b style=\"color:var(--schlecht)\">" + e.falsch + "</b>falsch</div></div>";
+    }
     var fehler = e.fragen.filter(needsReview), gesehen = {}, einzig = [];
     fehler.forEach(function (s) { if (!gesehen[s.karte.id]) { gesehen[s.karte.id] = 1; einzig.push(s); } });
     if (einzig.length) {

@@ -79,6 +79,7 @@ with `color-mix(in srgb, var(--fachfarbe) 16%, var(--flaeche))`, never with extr
 - `.md` – rendered Markdown: tables, task lists, `.callout.c-<type>` (Obsidian callouts, foldable as `<details>`), `.tag`, `a.wikilink` (`.fehlt` = unresolved), `.tex-block`.
 - `.obsidian` – two columns (280 px tree + note) from 760 px, stacked below with a "Notizen" toggle; `.vault-baum` tree, `.note` reader, `.frontmatter` chips.
 - `.einstellungen-raster` / `.einst-karte` – settings cards (two columns from 900 px; upload and AI cards span both).
+- Home: three wrapping hero tiles for streak, new and due. The first plan action reuses the primary button; the review log uses a native `.erklaerung.kurzverlauf` disclosure above the plan, with 4 px vertical summary padding, wrapping 14 px rows at 10 px vertical margins and a secondary-text retention note. No colour-only result categories. At ≤560 px the hero uses a 1.3:1:1 grid (6 px gaps, 8 px padding in tiles); the duplicate XP ring is hidden, the header still shows XP. Plan rows wrap with a 10 px gap, a 65% text basis and 44 px minimum action height.
 - `.xp-wochen` – 14-day XP bars; goal days in full accent.
 - `.toast`, `.rueckfrage` – messages and inline confirmations (no browser dialogs).
 

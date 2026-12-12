@@ -21,6 +21,16 @@
 
   /* ---------- Speicher ---------- */
   function vervollstaendige(s) {
+    if (s.kurzrunden != null) {
+      // Only local dates and non-negative counters survive a restore.
+      s.kurzrunden = (Array.isArray(s.kurzrunden) ? s.kurzrunden : []).filter(function (row) {
+        return row && validDay(row.tag) && ["frei", "teilweise", "hilfe", "nicht"].every(function (key) {
+          return Number.isSafeInteger(row[key]) && row[key] >= 0;
+        });
+      }).slice(0, 7).map(function (row) {
+        return { tag: row.tag, frei: row.frei, teilweise: row.teilweise, hilfe: row.hilfe, nicht: row.nicht };
+      });
+    }
     s.karten = s.karten || {};               // Leitner-Stand je Karte
     s.verlauf = s.verlauf || [];
     s.wertung = s.wertung || {};             // Spielerwertung je Bereich ("alle" oder Fach-ID)
@@ -93,9 +103,29 @@
     var p = stand.karten[k.id];
     return !p || !p.faellig || p.faellig <= heuteIso();
   }
+  function validDay(day) {
+    return typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) && isoDatum(new Date(day + "T12:00:00")) === day;
+  }
+  // Games can update zuletztAntwort without moving the Leitner box. Check both clocks.
+  function kurzrunde(karten) {
+    var today = heuteIso(), seen = new Set();
+    return karten.filter(function (k) {
+      var p = stand.karten[k.id];
+      if (!p || seen.has(k.id) || !istFaellig(k)) return false;
+      seen.add(k.id);
+      var dates = [p.zuletzt, p.zuletztAntwort].filter(Boolean);
+      return dates.length && dates.every(function (d) { return validDay(d) && d < today; });
+    }).sort(function (a, b) {
+      return String(stand.karten[a.id].faellig || today).localeCompare(stand.karten[b.id].faellig || today);
+    }).slice(0, 5);
+  }
   function zaehle(karten) {
     var z = { gesamt: karten.length, neu: 0, schwach: 0, lernt: 0, sicher: 0, faellig: 0 };
-    karten.forEach(function (k) { z[status(k)]++; if (istFaellig(k)) z.faellig++; });
+    karten.forEach(function (k) {
+      var state = status(k);
+      z[state]++;
+      if (state !== "neu" && istFaellig(k)) z.faellig++;
+    });
     return z;
   }
   function balken(z) {
@@ -1154,7 +1184,7 @@
   FB.kern = {
     get stand() { return stand; }, setStand: function (neu) { stand = vervollstaendige(neu); speichere(); }, vervollstaendige: vervollstaendige, speichere: speichere,
     txt: txt, esc: esc, md: md, inline: inline, mische: mische, heute: heute, heuteIso: heuteIso, datumPlus: datumPlus, isoDatum: isoDatum, vorzeichen: vorzeichen,
-    alleKarten: alleKarten, fachVon: fachVon, pruefungText: pruefungText, status: status, istFaellig: istFaellig, zaehle: zaehle, balken: balken, LEGENDE: LEGENDE,
+    alleKarten: alleKarten, fachVon: fachVon, pruefungText: pruefungText, status: status, istFaellig: istFaellig, kurzrunde: kurzrunde, zaehle: zaehle, balken: balken, LEGENDE: LEGENDE,
     STARTWERTUNG: STARTWERTUNG, ANTWORTSTUFEN: ANTWORTSTUFEN, rang: rang, stufeFuerWertung: stufeFuerWertung, spieler: spieler, wertungText: wertungText, kartenWertung: kartenWertung,
     kurzVon: kurzVon, baueOptionen: baueOptionen, optionenHtml: optionenHtml, kartenKopf: kartenKopf, musterantwort: musterantwort,
     lernbewertung: lernbewertung, mcBewertung: mcBewertung, zaehleAntwort: zaehleAntwort, registriere: registriere, XP: XP, xpGeben: xpGeben, xpHeute: xpHeute,

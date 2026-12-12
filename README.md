@@ -154,6 +154,21 @@ for that question only. Correct with help counts as partial recall (half credit,
 tomorrow, not a full hit in topic statistics). Checks, timed tests and Elo training keep their
 own answer formats. Override the practice prompt via `texte.abrufHinweis` in the settings data.
 
+**Home review (Kurzrunde):** up to five due cards, oldest scheduled date first, no new
+cards, explanations or automatic retries. The existing Leitner schedule still applies.
+A card must have a previous rating on an earlier local calendar day (not necessarily
+24 hours ago); a rating today in any mode rules it out. Same-day misses and cards
+without a dated rating remain accessible in regular flashcards. When no review is
+available, Home offers new cards if any remain. Override the name via `texte.kurzrunde`.
+
+Only this shortcut contributes to the expandable Home log. Each of the last seven
+local dates with ratings stores counts of self-rated full or partial free recall,
+correct assisted choices, and misses (including wrong choices). The log contains no card IDs,
+answers, timestamps or inferred historical scores. The regular session history still records
+a completion timestamp. These counts are not proof of
+mastery. They live in the optional `kurzrunden` array in the existing browser backup.
+Other modes retain their own scoring. A manual retry from results is normal practice.
+
 Formulas render with the vendored [KaTeX](vendor/katex) (MIT); nothing is loaded from the network.
 
 ## Where your data lives
@@ -214,6 +229,7 @@ See [question-writing guidance](docs/FRAGEN-ERSTELLEN.md) and [pipeline details]
 python -m unittest discover -s tests -p 'test_*.py' -v
 node tests/markdown.test.js
 node tests/test.js
+node tests/review.js
 node tests/local-ui.js
 node tests/lern-ui.js
 ```

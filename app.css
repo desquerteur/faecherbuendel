@@ -198,6 +198,9 @@ main { max-width: 1040px; width: 100%; min-width: 0; margin: 0 auto; padding: 22
 .plan-text { flex: 1; min-width: 0; }
 .plan-text b { display: block; font-size: 15.5px; }
 .plan-text span { color: var(--text-2); font-size: 13.5px; }
+.kurzverlauf summary { padding: 4px 0; }
+.kurzverlauf p { font-size: 14px; margin: 10px 0; }
+.kurzverlauf small { color: var(--text-2); }
 .plan-item.erledigt { opacity: .6; }
 .plan-item.erledigt .plan-icon { background: var(--gut-flaeche); }
 
@@ -570,6 +573,13 @@ ul.formulierung { padding-left: 20px; } ul.formulierung li { margin: 6px 0; }
   .option { font-size: 15px; padding: 11px 12px; }
   .stufenwahl .trenner { display: none; }
   .held-karte { padding: 18px; }
+  .held-karte > div:first-child { width: 100%; }
+  .held-karte .ring { display: none; }
+  .held-zahlen { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; }
+  .held-zahl { min-width: 0; padding: 8px; overflow-wrap: anywhere; }
+  .plan-item { flex-wrap: wrap; gap: 10px; }
+  .plan-text { flex-basis: 65%; }
+  .plan-item > .knopf { flex: 1 0 auto; min-height: 44px; }
   .luecken-satz { font-size: 16px; }
   .schema-ergebnis .sterne, .schema-ergebnis .note { font-size: 26px; }
   .kopf-status .pille { font-size: 13px; padding: 4px 9px; }

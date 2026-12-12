@@ -144,10 +144,29 @@
   };
 
   /* ---------- Home ---------- */
+  function reviewHistory() {
+    var rows = stand().kurzrunden || [];
+    if (!rows.length) return "";
+    var today = K.heuteIso();
+    function label(row) { return row.tag === today ? "Heute" : row.tag.split("-").reverse().join("."); }
+    function total(row) { return row.frei + row.teilweise + row.hilfe + row.nicht; }
+    var latest = rows[0];
+    return '<details class="erklaerung kurzverlauf"><summary>' + esc(K.txt("kurzrunde", "Kurzrunde")) +
+      " · " + label(latest) + ": " + latest.frei + " von " + total(latest) + " ohne Hilfe gewusst</summary>" +
+      '<p class="hinweis klein">Nur die erste Bewertung je Karte in der Kurzrunde zählt. Die vorige Bewertung war an einem früheren Kalendertag, nicht unbedingt vor 24 Stunden. Freie Antworten bewertest du selbst.</p>' +
+      rows.map(function (row) {
+        return '<p><b>' + label(row) + "</b> · " + row.frei + " ohne Hilfe gewusst · " + row.teilweise +
+          " teilweise · " + row.hilfe + " mit Auswahlhilfe richtig · " + row.nicht + " nicht gewusst</p>";
+      }).join("") + '<small>Letzte 7 Tage mit Kurzrunde · nur Datum und Anzahlen</small></details>';
+  }
   function heutePlan() {
     var alle = K.alleKarten(), z = K.zaehle(alle), eintraege = [];
-    var faellig = alle.filter(K.istFaellig).filter(function (k) { return K.status(k) !== "neu"; }).length;
-    if (faellig) eintraege.push({ icon: "🗂️", titel: faellig + " Karten sind heute fällig", text: "Karteikarten wiederholen, bevor sie wieder verblassen", aktion: "lernen-alle", knopf: "Wiederholen" });
+    var count = K.kurzrunde(alle).length;
+    if (count) eintraege.push({ icon: "🗂️", titel: K.txt("kurzrunde", "Kurzrunde") + " · " + count + (count === 1 ? " fällige Karte" : " fällige Karten"),
+      text: "Zuletzt an einem früheren Tag bewertet. Was weißt du noch ohne Hilfe?", aktion: "runde-kurz", knopf: "Wiederholen" });
+    else if (z.faellig) eintraege.push({ icon: "🗂️", titel: "Weitere fällige Karten",
+      text: "Heute schon bewertet oder ohne früheres Datum. Du kannst sie bei den Karteikarten üben.", href: "#lernen", knopf: "Zum Lernen" });
+    if (!count && z.neu) eintraege.push({ icon: "🌱", titel: "Neue Karten", text: "Bis zu fünf Fragen zum Kennenlernen.", aktion: "runde-neu", knopf: "Starten" });
     var schwach = schwacheThemen(null);
     if (schwach.length) eintraege.push({ icon: "🎯", titel: schwach.length + (schwach.length === 1 ? " schwaches Thema" : " schwache Themen"), text: schwach.slice(0, 3).map(function (g) { return g.fach.name + ": " + g.thema; }).join(" · "), href: "#schwaechen", knopf: "Üben" });
     FB.faecher.forEach(function (f) {
@@ -157,16 +176,22 @@
     if (alle.length >= 8) eintraege.push({ icon: "🔀", titel: "Abwechselnd lernen", text: "Erklärung und Fragen im Wechsel durch alle Fächer", aktion: "runde-mix", knopf: "Starten" });
     return { eintraege: eintraege.slice(0, 6), z: z };
   }
+  var homeDay;
+  window.addEventListener("focus", function () {
+    if (homeDay && K.seite() === "start" && homeDay !== K.heuteIso()) FB.seiten.start();
+  });
   FB.seite("start", function () {
+    homeDay = K.heuteIso();
+    FB.kopfAktualisieren();
     var s = stand(), tage = K.lerntageInFolge(), xp = K.xpHeute(), ziel = s.tagesziel, plan = heutePlan();
     var stunde = new Date().getHours(), gruss = stunde < 11 ? "Guten Morgen" : stunde < 18 ? "Hallo" : "Guten Abend";
     var h = '<section class="held-karte"><div><h1>' + gruss + "! 👋</h1>" +
       '<p class="unter">' + (xp >= ziel ? "Tagesziel erreicht – alles darüber ist Bonus." : (ziel - xp) + " XP bis zum Tagesziel.") + "</p>" +
       '<div class="held-zahlen"><div class="held-zahl"><b>🔥 ' + tage + "</b><small>" + (tage === 1 ? "Lerntag" : "Lerntage") + ' in Folge</small></div>' +
-      '<div class="held-zahl"><b>' + plan.z.sicher + "</b><small>Fragen sicher</small></div>" +
+      '<div class="held-zahl"><b>' + plan.z.neu + "</b><small>neu</small></div>" +
       '<div class="held-zahl"><b>' + plan.z.faellig + "</b><small>heute fällig</small></div></div></div>" +
       ring(100 * xp / ziel, xp + "<small> XP</small>", "gross") + "</section>";
-    h += "<h2>Heute für dich</h2>";
+    h += "<h2>Heute für dich</h2>" + reviewHistory();
     if (!plan.eintraege.length) h += '<p class="hinweis">Noch nichts geplant: Lade Stunden hoch oder starte unten ein Spiel.</p>';
     h += '<div class="plan-liste">' + plan.eintraege.map(function (e) {
       return '<article class="plan-item"' + (e.farbe ? ' style="--fachfarbe:' + esc(e.farbe) + '"' : "") + '><div class="plan-icon">' + e.icon + '</div><div class="plan-text"><b>' + esc(e.titel) + "</b><span>" + esc(e.text) + "</span></div>" +
@@ -378,10 +403,10 @@
 
   /* ---------- Learning hub ---------- */
   FB.seite("lernen", function () {
-    var alle = K.alleKarten(), z = K.zaehle(alle), schwach = schwacheThemen(null), faellig = alle.filter(K.istFaellig).filter(function (k) { return K.status(k) !== "neu"; }).length;
+    var alle = K.alleKarten(), z = K.zaehle(alle), schwach = schwacheThemen(null);
     var h = "<h1>Lernen</h1><p class=\"unter\">Was heute dran ist – und alle Lernarten auf einen Blick.</p>";
     h += '<div class="modi">' +
-      '<article class="modus"><div class="modus-titel"><span class="modus-icon">🗂️</span>Karteikarten</div><p class="modus-text">Fällige Karten aller Fächer, nach Leitner-Boxen. Nicht gewusste kommen in der Runde noch einmal.</p><div class="modus-zahl">' + faellig + '</div><div class="modus-info">heute fällig</div><div class="zeile"><button class="knopf primaer" data-aktion="lernen-alle"' + (alle.length ? "" : " disabled") + ">Wiederholen</button></div></article>" +
+      '<article class="modus"><div class="modus-titel"><span class="modus-icon">🗂️</span>Karteikarten</div><p class="modus-text">Erst fällige, dann neue Karten aus allen Fächern. Nicht gewusste kommen in der Runde noch einmal.</p><div class="modus-zahl">' + z.faellig + '</div><div class="modus-info">heute fällig · ' + z.neu + ' neu</div><div class="zeile"><button class="knopf primaer" data-aktion="lernen-alle"' + (alle.length ? "" : " disabled") + ">Wiederholen</button></div></article>" +
       '<article class="modus"><div class="modus-titel"><span class="modus-icon">🎯</span>Schwächen üben</div><p class="modus-text">Themen, bei denen du oft falsch liegst, gezielt mit Erklärung und Fragen.</p><div class="modus-zahl">' + schwach.length + '</div><div class="modus-info">schwache Themen</div><div class="zeile"><a class="knopf primaer" href="#schwaechen">Ansehen</a><button class="knopf" data-aktion="runde-schwaechen"' + (schwach.length ? "" : " disabled") + ">Gleich üben</button></div></article>" +
       '<article class="modus"><div class="modus-titel"><span class="modus-icon">🔀</span>Abwechselnd lernen</div><p class="modus-text">Eine Runde durch alle Fächer: kurze Erklärung, dann Fragen dazu, dann das nächste Fach.</p><div class="modus-zahl">' + FB.faecher.filter(function (f) { return (f.karten || []).length; }).length + '</div><div class="modus-info">Fächer mit Fragen</div><div class="zeile"><button class="knopf primaer" data-aktion="runde-mix"' + (alle.length >= 4 ? "" : " disabled") + ">Starten</button></div></article>" +
       '<article class="modus"><div class="modus-titel"><span class="modus-icon">📝</span>Probetest</div><p class="modus-text">Wie in der Schule: Fragen auf Zeit, Bewertung erst am Ende, mit Note.</p><div class="modus-zahl">' + stand().tests.length + '</div><div class="modus-info">Tests bisher</div><div class="zeile"><a class="knopf primaer" href="#tests">Zu den Tests</a></div></article></div>';
