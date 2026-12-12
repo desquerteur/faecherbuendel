@@ -28,6 +28,7 @@ const assert = require('assert');
     // Subjects come from faecher.json with their colours, even without questions
     await page.goto(url + '/#faecher');
     await page.waitForSelector('.fach-kachel');
+    await page.waitForFunction(() => FB.lokal && FB.lokal.stoff);
     const namen = await page.$$eval('.fach-kachel h3', h => h.map(x => x.textContent));
     assert(namen.includes('Mathe') && namen.includes('Englisch'), 'Subjects from faecher.json missing: ' + namen);
     const mathe = await page.evaluate(() => FB.faecher.filter(f => f.name === 'Mathe')[0]);
@@ -70,14 +71,38 @@ const assert = require('assert');
     await page.click('[data-aktion="runde-einheit"]'); await page.waitForSelector('.fortschritt');
     assert((await page.textContent('.karte')).includes('Erklärung'), 'Unit practice does not start with the explanation');
     await page.keyboard.press('Enter');
-    let richtig = 0;
+    const action = name => page.locator('[data-aktion="' + name + '"]');
+    async function freshRecall() {
+      assert(await page.isVisible('#eigene'), 'Practice must start with free recall');
+      assert.equal(await page.inputValue('#eigene'), '', 'Draft carried into a fresh attempt');
+      assert.equal(await page.locator('[data-option], .antwort, .bewertung').count(), 0, 'Answer leaked');
+    }
+    await freshRecall();
+    await page.keyboard.press('1');
+    await page.keyboard.press('Enter');
+    await freshRecall(); // no implicit reveal or grading on empty input
+    await page.fill('#eigene', '   ');
+    assert(await action('runde-aufdecken').isDisabled());
+    await page.fill('#eigene', 'My <b>draft</b>');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('2');
+    assert.equal(await page.inputValue('#eigene'), 'My <b>draft</b>\n2');
+    await action('runde-aufdecken').click();
+    assert(await page.isVisible('.antwort') && await page.isVisible('.bewertung'));
+    assert(await page.$eval('#eigene', el => el.readOnly));
+    assert.equal(await page.inputValue('#eigene'), 'My <b>draft</b>\n2');
+    assert(!await page.$('.rueckmeldung, [data-aktion="runde-hilfe"]'), 'Graded before self-comparison');
+    await page.keyboard.press('3');
+    assert((await page.textContent('.rueckmeldung')).includes('Selbsteinschätzung'));
+    let richtig = 1;
     for (let i = 0; i < 40 && !(await page.$('.ergebnis-karte')); i++) {
-      if (await page.$('[data-option]:not([disabled])')) {
-        const idx = await page.$$eval('[data-option]', (b) => b.findIndex(x => x.textContent.includes('two digits')));
-        await page.click('[data-option] >> nth=' + Math.max(0, idx)); richtig++;
-      } else if (await page.$('[data-aktion="runde-weiter"]')) await page.click('[data-aktion="runde-weiter"]');
-      else if (await page.$('[data-aktion="runde-aufdecken"]')) await page.click('[data-aktion="runde-aufdecken"]');
-      else if (await page.$('[data-aktion="runde-note"]')) await page.click('[data-aktion="runde-note"][data-note="2"]');
+      if (await action('runde-weiter').isVisible()) await action('runde-weiter').click();
+      else {
+        await freshRecall();
+        await action('runde-muendlich').click();
+        await page.click('[data-aktion="runde-note"][data-note="2"]');
+        richtig++;
+      }
     }
     await page.waitForSelector('.ergebnis-karte');
     assert(richtig >= 3, 'Practice asked too few questions: ' + richtig);
@@ -109,7 +134,53 @@ const assert = require('assert');
     await page.goto(url + '/#lernen'); await page.waitForSelector('.modi');
     await page.click('[data-aktion="runde-mix"]'); await page.waitForSelector('.fortschritt');
     assert((await page.textContent('.karte')).includes('Erklärung'), 'Mixed session should begin with an explanation');
-    await page.keyboard.press('Enter'); await page.waitForSelector('[data-option], #eigene');
+    await page.keyboard.press('Enter');
+    await freshRecall();
+    await page.setViewportSize({ width: 375, height: 800 });
+    const fits = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Practice overflows on mobile');
+    await fits();
+    assert((await action('runde-hilfe').innerText()).includes('teilweise'));
+    await page.fill('#eigene', '<u>unsure</u>');
+    await action('runde-hilfe').focus();
+    await page.keyboard.press('Enter');
+    assert(await page.isVisible('[data-option]') && !await page.$('.antwort, .bewertung'));
+    await fits();
+    assert((await page.textContent('.karte')).includes('<u>unsure</u>') && !await page.$('.karte u'));
+    await page.click('[data-option]:has-text("two digits")');
+    assert((await page.textContent('.rueckmeldung')).includes('Mit Hilfe') && (await page.textContent('.rueckmeldung')).includes('4 XP'));
+    assert(await page.isVisible('.antwort') && !await page.$('.bewertung'));
+    await action('runde-weiter').click();
+    const missed = await page.textContent('.frage');
+    await action('runde-weissnicht').click();
+    assert(await page.isVisible('.antwort') && !await page.$('.bewertung'));
+    await action('runde-weiter').click();
+    await action('runde-muendlich').click();
+    await page.keyboard.press('3');
+    await action('runde-weiter').click();
+    await freshRecall();
+    assert.equal(await page.textContent('.frage'), missed, 'Wrong answer did not return');
+    await action('runde-weissnicht').click();
+    await action('runde-weiter').click();
+    assert.equal(await page.textContent('.note'), '38 %'); // half + zero + full + zero; no infinite retry
+    assert((await page.textContent('.xp-gewinn')).includes('+12 XP'));
+    assert((await page.textContent('.liste')).includes('Mit Auswahlhilfe richtig'));
+    assert(!await page.evaluate(() => localStorage.getItem('faecherbuendel.v1').includes('unsure')));
+    await action('runde-fehler').click();
+    await freshRecall();
+    await fits();
+    const assistedMiss = await page.textContent('.frage');
+    await action('runde-hilfe').click();
+    await page.locator('[data-option]').filter({ hasNotText: 'two digits' }).first().click();
+    assert(await page.isVisible('.antwort') && !await page.$('.bewertung'));
+    await action('runde-weiter').click();
+    await freshRecall();
+    await action('runde-muendlich').click();
+    assert(!await page.$('#eigene'), 'Empty read-only input after oral recall');
+    await page.keyboard.press('3');
+    await action('runde-weiter').click();
+    await freshRecall();
+    assert.equal(await page.textContent('.frage'), assistedMiss);
+    await page.setViewportSize({ width: 1280, height: 900 });
 
     // Practice test: timer, navigation, hand-in, mark and history
     await page.goto(url + '/#tests-' + mathe.id); await page.waitForSelector('#test-setup');
@@ -125,6 +196,16 @@ const assert = require('assert');
     await page.waitForSelector('.schulnote');
     await page.goto(url + '/#tests'); await page.waitForSelector('.verlauf');
     assert((await page.textContent('.verlauf')).includes('Probetest Mathe'), 'Test history missing');
+
+    // Free tests must keep drafts across navigation and must not offer practice help.
+    await page.click('[data-aktion="test-form"][data-form="frei"]');
+    await action('probetest-start').click();
+    await page.fill('#eigene', 'draft before hand-in');
+    await action('runde-weiter').click();
+    await action('runde-zurueck').click();
+    assert.equal(await page.inputValue('#eigene'), 'draft before hand-in');
+    assert(!await page.$('.antwort, .bewertung, [data-aktion="runde-hilfe"], [data-aktion="runde-aufdecken"]'));
+    await action('runde-abbrechen').click();
 
     // Obsidian reader
     await page.goto(url + '/#obsidian'); await page.waitForSelector('.vault-baum');

@@ -143,8 +143,17 @@ vault show a hint instead.
 **Learning path:** every lesson date becomes a unit; a unit is done after practising it (≥ 60 % unlocks
 the next one, ≥ 80 % or a check with stars finishes it). Weak topics come from the hit rate of every
 answer you give (any mode) plus cards in the lowest Leitner box. Practice tests grade at the end with
-the Austrian 1–5 key (1 from 90 %, 2 from 78 %, 3 from 64 %, 4 from 50 %). XP: 10 per correct choice,
+the Austrian 1–5 key (1 from 90 %, 2 from 78 %, 3 from 64 %, 4 from 50 %). XP: 10 per correct unassisted quiz choice,
 8 per known flashcard, 4 per partly known, bonuses for units, checks, tests and schema stars.
+
+**Recall before choices:** in unit, topic, weak-topic, mixed and error practice, write an answer
+or explicitly confirm that you have said it in full. Compare it with the model answer and rate it
+yourself; the app does not judge free text. “Weiß ich nicht” shows the answer and schedules one
+fresh attempt, as does a wrong answer. Where enough options exist, “Auswahlhilfe” opens choices
+for that question only. Correct with help counts as partial recall (half credit, 4 XP, review
+tomorrow, not a full hit in topic statistics). Checks, timed tests and Elo training keep their
+own answer formats. Override the practice prompt via `texte.abrufHinweis` in the settings data.
+
 Formulas render with the vendored [KaTeX](vendor/katex) (MIT); nothing is loaded from the network.
 
 ## Where your data lives

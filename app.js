@@ -1153,7 +1153,7 @@
   FB.taste = function (seiteName, handler) { FB.tasten[seiteName] = handler; };
   FB.kern = {
     get stand() { return stand; }, setStand: function (neu) { stand = vervollstaendige(neu); speichere(); }, vervollstaendige: vervollstaendige, speichere: speichere,
-    esc: esc, md: md, inline: inline, mische: mische, heute: heute, heuteIso: heuteIso, datumPlus: datumPlus, isoDatum: isoDatum, vorzeichen: vorzeichen,
+    txt: txt, esc: esc, md: md, inline: inline, mische: mische, heute: heute, heuteIso: heuteIso, datumPlus: datumPlus, isoDatum: isoDatum, vorzeichen: vorzeichen,
     alleKarten: alleKarten, fachVon: fachVon, pruefungText: pruefungText, status: status, istFaellig: istFaellig, zaehle: zaehle, balken: balken, LEGENDE: LEGENDE,
     STARTWERTUNG: STARTWERTUNG, ANTWORTSTUFEN: ANTWORTSTUFEN, rang: rang, stufeFuerWertung: stufeFuerWertung, spieler: spieler, wertungText: wertungText, kartenWertung: kartenWertung,
     kurzVon: kurzVon, baueOptionen: baueOptionen, optionenHtml: optionenHtml, kartenKopf: kartenKopf, musterantwort: musterantwort,

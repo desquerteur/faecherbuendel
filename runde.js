@@ -15,8 +15,10 @@
     return s.optionen ? s : K.ANTWORTSTUFEN[4];
   }
   function frageSchritt(k, form) {
-    var mc = (form === "mc" || form === "auto") && k.kurz && K.spielPool(k._fach).length >= 4;
-    return { art: "frage", karte: k, form: mc ? "mc" : "frei", optionen: mc ? K.baueOptionen(k, stufeFuer(k._fach)) : null, gewaehlt: null, text: "", note: null, bewertet: false, aufgedeckt: false };
+    // Practice offers options only on request. Tests keep their configured format.
+    var options = (form === "abruf" || form === "auto" || form === "mc") && k.kurz && K.spielPool(k._fach).length >= 4 ? K.baueOptionen(k, stufeFuer(k._fach)) : null;
+    var mc = form !== "abruf" && options;
+    return { art: "frage", karte: k, form: mc ? "mc" : "frei", optionen: options, gewaehlt: null, text: "", note: null, bewertet: false, aufgedeckt: false };
   }
   function erklaerSchritt(t, f) { return { art: "erklaerung", thema: t, fach: f, bewertet: false }; }
   // Interleave: topic explanation, then its questions; topics without text just contribute questions.
@@ -24,9 +26,9 @@
     var schritte = [], rest = e.karten.slice(), gesehen = {};
     e.themen.forEach(function (t) {
       if (mitErklaerung && t.erklaerung) schritte.push(erklaerSchritt(t, f));
-      K.mische(t.karten).slice(0, maxFragen).forEach(function (k) { if (!gesehen[k.id]) { gesehen[k.id] = 1; schritte.push(frageSchritt(k, "auto")); } });
+      K.mische(t.karten).slice(0, maxFragen).forEach(function (k) { if (!gesehen[k.id]) { gesehen[k.id] = 1; schritte.push(frageSchritt(k, "abruf")); } });
     });
-    K.mische(rest.filter(function (k) { return !gesehen[k.id]; })).slice(0, maxFragen).forEach(function (k) { schritte.push(frageSchritt(k, "auto")); });
+    K.mische(rest.filter(function (k) { return !gesehen[k.id]; })).slice(0, maxFragen).forEach(function (k) { schritte.push(frageSchritt(k, "abruf")); });
     return schritte;
   }
   function einheitFinden(key) {
@@ -58,7 +60,7 @@
     var x = einheitFinden(el.getAttribute("data-einheit"));
     var t = x && x.e.themen[+el.getAttribute("data-nr") - 1];
     if (!t) return;
-    starteRunde({ art: "ueben", titel: t.titel + " – Üben", fachId: x.f.id, schritte: K.mische(t.karten).map(function (k) { return frageSchritt(k, "auto"); }), sofort: true, zurueck: K.adresse("thema", t.key) });
+    starteRunde({ art: "ueben", titel: t.titel + " – Üben", fachId: x.f.id, schritte: K.mische(t.karten).map(function (k) { return frageSchritt(k, "abruf"); }), sofort: true, zurueck: K.adresse("thema", t.key) });
   });
   FB.aktion("runde-thema", function (el) {
     var f = K.fachVon(el.getAttribute("data-fach")), thema = el.getAttribute("data-thema");
@@ -76,7 +78,7 @@
       var qa = pa.versuche ? (pa.treffer || 0) / pa.versuche : 0.5, qb = pb.versuche ? (pb.treffer || 0) / pb.versuche : 0.5;
       return qa - qb;
     });
-    sortiert.slice(0, 8).forEach(function (k) { schritte.push(frageSchritt(k, "auto")); });
+    sortiert.slice(0, 8).forEach(function (k) { schritte.push(frageSchritt(k, "abruf")); });
     return schritte;
   }
   FB.aktion("runde-schwaechen", function (el) {
@@ -93,7 +95,7 @@
       var t = mitText.length ? mitText[Math.floor(Math.random() * mitText.length)] : null;
       if (t) schritte.push(erklaerSchritt(t, f));
       var pool = t && t.karten.length ? t.karten : f.karten;
-      K.mische(pool).slice(0, 3).forEach(function (k) { schritte.push(frageSchritt(k, "auto")); });
+      K.mische(pool).slice(0, 3).forEach(function (k) { schritte.push(frageSchritt(k, "abruf")); });
     });
     starteRunde({ art: "mix", titel: "Abwechselnd lernen", fachId: null, schritte: schritte, sofort: true, zurueck: "#lernen" });
   });
@@ -130,55 +132,77 @@
         (sch.thema.stunde ? '<div class="tastenhinweis"><a href="' + esc(K.adresse("thema", sch.thema.key)) + '">Thema in Ruhe nachlesen</a></div>' : "") + "</div>";
       app.innerHTML = h; return;
     }
-    var k = sch.karte;
-    h += '<div class="karte"' + U.fachStyle(f) + ">" + K.kartenKopf(k, sch.form === "frei" ? '<span class="marker">freie Antwort</span>' : "") + '<p class="frage">' + esc(k.frage) + "</p>";
+    var k = sch.karte, assisted = r.sofort && sch.form === "mc";
+    h += '<div class="karte"' + U.fachStyle(f) + ">" + K.kartenKopf(k, sch.form === "frei" ? '<span class="marker">freie Antwort</span>' : assisted ? '<span class="marker">Auswahlhilfe</span>' : "") + '<p class="frage">' + esc(k.frage) + "</p>";
     if (sch.form === "mc") {
+      if (assisted && sch.text.trim()) h += '<p class="hinweis">Dein Versuch: ' + esc(sch.text) + '</p>';
       h += K.optionenHtml(sch.optionen, r.sofort && sch.bewertet, sch.gewaehlt);
       if (!r.sofort && sch.gewaehlt != null) h += '<p class="hinweis klein">Antwort ' + (sch.gewaehlt + 1) + " gewählt – im Test gibt es die Auflösung am Ende.</p>";
-    } else {
-      h += '<textarea class="eigene" id="eigene" placeholder="' + (r.sofort ? "Erst selbst in ganzen Sätzen antworten, dann aufdecken" : "Deine Antwort – wird am Ende mit der Musterantwort verglichen") + '"></textarea>';
+    } else if (!sch.aufgedeckt || sch.text.trim()) {
+      if (r.sofort) h += '<label for="eigene">' + (sch.aufgedeckt ? "Deine Antwort" : esc(K.txt("abrufHinweis", "Schreib deine Antwort auf oder sag sie dir vollständig vor."))) + '</label>';
+      h += '<textarea class="eigene" id="eigene" placeholder="' + (r.sofort ? "Deine Antwort aus dem Gedächtnis" : "Deine Antwort – wird am Ende mit der Musterantwort verglichen") + '"></textarea>';
     }
     if (r.sofort && sch.bewertet) {
-      h += '<div class="rueckmeldung ' + (sch.note === 2 ? "plus" : "minus") + '">' + (sch.note === 2 ? "Richtig! +" + (sch.form === "mc" ? K.XP.mc : K.XP.gewusst) + " XP" : sch.note === 1 ? "Teilweise. +" + K.XP.teilweise + " XP" : "Leider falsch. Lies die Musterantwort – die Frage kommt später noch einmal.") + "</div>";
+      var feedback = sch.note === 2 ? "Selbsteinschätzung: Gewusst. +" + K.XP.gewusst + " XP" :
+        sch.note === 1 ? (assisted ? "Mit Hilfe richtig: teilweise gewusst. " : "Selbsteinschätzung: Teilweise. ") + "+" + K.XP.teilweise + " XP" :
+        (assisted ? "Nicht richtig." : "Nicht gewusst.") + " Vergleiche mit der Musterantwort." + (sch.wiederholung ? "" : " Die Frage kommt in dieser Runde noch einmal.");
+      h += '<div role="status" class="rueckmeldung ' + (sch.note === 2 ? "plus" : sch.note === 1 ? "" : "minus") + '">' + feedback + "</div>";
     }
     if (r.sofort && (sch.aufgedeckt || sch.bewertet)) h += K.musterantwort(k);
     if (r.sofort && sch.form === "frei" && sch.aufgedeckt && !sch.bewertet) {
+      h += '<p class="hinweis">Vergleiche selbst: Hast du alle wichtigen Punkte ohne Hilfe genannt?</p>';
       h += '<div class="bewertung"><button class="knopf k-nein" data-aktion="runde-note" data-note="0">Nicht gewusst<kbd>1</kbd></button><button class="knopf k-teils" data-aktion="runde-note" data-note="1">Teilweise<kbd>2</kbd></button><button class="knopf k-ja" data-aktion="runde-note" data-note="2">Gewusst<kbd>3</kbd></button></div>';
     }
     h += "</div>";
     h += '<div class="knopfreihe">';
     if (r.sofort) {
       if (sch.bewertet) h += '<button class="knopf primaer" data-aktion="runde-weiter">Weiter <kbd>Enter</kbd></button>';
-      else if (sch.form === "frei" && !sch.aufgedeckt) h += '<button class="knopf primaer" data-aktion="runde-aufdecken">Antwort zeigen <kbd>Enter</kbd></button>';
+      else if (sch.form === "frei" && !sch.aufgedeckt) {
+        h += '<button class="knopf primaer" data-aktion="runde-aufdecken"' + (sch.text.trim() ? "" : " disabled") + '>Vergleichen <kbd>Enter</kbd></button>' +
+          '<button class="knopf" data-aktion="runde-muendlich">Im Kopf beantwortet</button>' +
+          '<button class="knopf" data-aktion="runde-weissnicht">Weiß ich nicht</button>';
+        if (sch.optionen && sch.optionen.length > 1) h += '<button class="knopf" data-aktion="runde-hilfe">Auswahlhilfe · richtig zählt als teilweise (+' + K.XP.teilweise + ' XP)</button>';
+      }
     } else {
       if (r.i > 0) h += '<button class="knopf" data-aktion="runde-zurueck">← Zurück</button>';
       h += '<button class="knopf primaer" data-aktion="runde-weiter">' + (r.i + 1 >= r.schritte.length ? "Zur Abgabe" : "Weiter") + " <kbd>Enter</kbd></button>";
     }
     h += '<button class="knopf" data-aktion="runde-abbrechen">' + (r.sofort ? "Beenden" : "Test abbrechen") + "</button></div>";
     if (!r.sofort) h += '<div class="test-nav">' + r.schritte.map(function (s, i) { return '<button type="button" data-aktion="runde-spring" data-i="' + i + '"' + (i === r.i ? ' aria-current="true"' : "") + (s.gewaehlt != null || s.text ? ' class="beantwortet"' : "") + ">" + (i + 1) + "</button>"; }).join("") + "</div>";
-    h += '<div class="tastenhinweis">' + (sch.form === "mc" ? "Tasten <kbd>1</kbd>–<kbd>" + sch.optionen.length + "</kbd> wählen eine Antwort." : "Antwort tippen, dann <kbd>Enter</kbd> außerhalb des Feldes.") + "</div></div>";
+    if (!r.sofort || (!sch.aufgedeckt && sch.form === "mc")) h += '<div class="tastenhinweis">' + (sch.form === "mc" ? "Tasten <kbd>1</kbd>–<kbd>" + sch.optionen.length + "</kbd> wählen eine Antwort." : "Antwort tippen, dann <kbd>Enter</kbd> außerhalb des Feldes.") + "</div>";
+    h += "</div>";
     app.innerHTML = h;
     var ta = document.getElementById("eigene");
-    if (ta) { ta.value = sch.text || ""; ta.oninput = function () { sch.text = ta.value; }; if (!r.sofort) ta.focus(); }
+    if (ta) {
+      ta.value = sch.text;
+      ta.readOnly = sch.aufgedeckt;
+      var compare = app.querySelector('[data-aktion="runde-aufdecken"]');
+      ta.oninput = function () {
+        sch.text = ta.value;
+        if (compare) compare.disabled = !sch.text.trim();
+      };
+      if (!r.sofort) ta.focus();
+    }
   }
 
   /* ---------- Answering ---------- */
   function werte(sch, note) {
     var r = runde, k = sch.karte;
     sch.note = note; sch.bewertet = true; sch.aufgedeckt = true;
-    if (sch.form === "mc") K.mcBewertung(k, note === 2, stufeFuer(k._fach));
+    // A correct assisted attempt is partial recall, not a scored test choice.
+    if (!r.sofort && sch.form === "mc") K.mcBewertung(k, note === 2, stufeFuer(k._fach));
     else { K.registriere(); K.zaehleAntwort(k, note === 2); K.lernbewertung(k, note); K.xpGeben(note === 2 ? K.XP.gewusst : note === 1 ? K.XP.teilweise : 0); }
-    r.xp += sch.form === "mc" ? (note === 2 ? K.XP.mc : 0) : (note === 2 ? K.XP.gewusst : note === 1 ? K.XP.teilweise : 0);
+    r.xp += !r.sofort && sch.form === "mc" ? (note === 2 ? K.XP.mc : 0) : (note === 2 ? K.XP.gewusst : note === 1 ? K.XP.teilweise : 0);
     // Practice: a wrong answer comes back a few steps later, once
     if (r.sofort && note === 0 && !sch.wiederholung) {
-      var neu = frageSchritt(k, sch.form === "mc" ? "mc" : "frei"); neu.wiederholung = true;
+      var neu = frageSchritt(k, "abruf"); neu.wiederholung = true;
       r.schritte.splice(Math.min(r.schritte.length, r.i + 4), 0, neu);
     }
   }
   function waehle(i) {
     var r = runde, sch = r && r.schritte[r.i];
     if (!sch || sch.art !== "frage" || sch.form !== "mc" || !sch.optionen[i]) return;
-    if (r.sofort) { if (sch.bewertet) return; sch.gewaehlt = i; werte(sch, sch.optionen[i].richtig ? 2 : 0); zeige(); }
+    if (r.sofort) { if (sch.bewertet) return; sch.gewaehlt = i; werte(sch, sch.optionen[i].richtig ? 1 : 0); zeige(); }
     else { sch.gewaehlt = i; r.i++; zeige(); }
   }
   function weiter() {
@@ -188,13 +212,24 @@
     if (sch.art === "erklaerung") { sch.bewertet = true; r.i++; zeige(); return; }
     if (r.sofort) {
       if (sch.bewertet) { r.i++; zeige(); }
-      else if (sch.form === "frei" && !sch.aufgedeckt) { sch.aufgedeckt = true; zeige(); }
+      else if (sch.form === "frei" && !sch.aufgedeckt && sch.text.trim()) { sch.aufgedeckt = true; zeige(); }
       return;
     }
     r.i++; zeige();
   }
   FB.aktion("runde-weiter", weiter);
-  FB.aktion("runde-aufdecken", function () { var sch = runde && runde.schritte[runde.i]; if (sch) { sch.aufgedeckt = true; zeige(); } });
+  FB.aktion("runde-aufdecken", weiter);
+  function recallAction(action) {
+    var sch = runde && runde.sofort && !runde.vorbei && runde.schritte[runde.i];
+    if (!sch || sch.form !== "frei" || sch.aufgedeckt) return;
+    if (action === "help" && sch.optionen && sch.optionen.length > 1) sch.form = "mc";
+    else if (action === "oral") sch.aufgedeckt = true;
+    else if (action === "unknown") werte(sch, 0);
+    zeige();
+  }
+  FB.aktion("runde-hilfe", function () { recallAction("help"); });
+  FB.aktion("runde-muendlich", function () { recallAction("oral"); });
+  FB.aktion("runde-weissnicht", function () { recallAction("unknown"); });
   FB.aktion("runde-note", function (el) { var sch = runde && runde.schritte[runde.i]; if (sch && sch.aufgedeckt && !sch.bewertet) { werte(sch, +el.getAttribute("data-note")); zeige(); } });
   FB.aktion("runde-zurueck", function () { if (runde && runde.i > 0) { runde.i--; zeige(); } });
   FB.aktion("runde-spring", function (el) { if (runde && !runde.sofort) { runde.i = +el.getAttribute("data-i"); zeige(); } });
@@ -265,6 +300,7 @@
     zeigeErgebnis();
   }
   function schulnote(q) { return q >= 90 ? 1 : q >= 78 ? 2 : q >= 64 ? 3 : q >= 50 ? 4 : 5; }
+  function needsReview(s) { return s.note != null && s.note < 2; }
   function zeigeErgebnis() {
     var r = runde, e = r.ergebnis, f = r.fachId ? K.fachVon(r.fachId) : null, minuten = Math.max(1, Math.round((Date.now() - r.start) / 60000));
     var lob = e.quote >= 90 ? "Hervorragend – das sitzt." : e.quote >= 70 ? "Gut gemacht!" : e.quote >= 50 ? "Solide Basis, die Fehler lohnen einen zweiten Blick." : "Noch wackelig – lies die Erklärungen und übe die Fragen noch einmal.";
@@ -273,14 +309,19 @@
     else if (r.art === "pruefen") h += '<div class="schema-ergebnis" style="justify-content:center">' + K.sterneHtml(e.quote >= 90 ? 3 : e.quote >= 70 ? 2 : e.quote >= 50 ? 1 : 0) + "</div>";
     h += '<div class="note">' + e.quote + " %</div><p>" + esc(lob) + '</p><span class="xp-gewinn">+' + r.xp + " XP" + (e.bonus ? " (davon " + e.bonus + " Bonus)" : "") + "</span></div>";
     h += '<div class="ergebnis-zahlen"><div><b style="color:var(--gut)">' + e.richtig + "</b>richtig</div><div><b style=\"color:var(--mittel)\">" + e.teils + "</b>teilweise</div><div><b style=\"color:var(--schlecht)\">" + e.falsch + "</b>falsch</div></div>";
-    var fehler = e.fragen.filter(function (s) { return s.note < 2; }), gesehen = {}, einzig = [];
+    var fehler = e.fragen.filter(needsReview), gesehen = {}, einzig = [];
     fehler.forEach(function (s) { if (!gesehen[s.karte.id]) { gesehen[s.karte.id] = 1; einzig.push(s); } });
     if (einzig.length) {
       h += '<h2>Noch einmal anschauen</h2><div class="liste">' + einzig.map(function (s) {
-        return '<details><summary><span class="status s-' + K.status(s.karte) + '"></span><span>' + esc(s.karte.frage) + "</span></summary>" + (s.form === "mc" && s.gewaehlt != null ? '<p class="falsch-gewaehlt">Deine Wahl: ' + esc(s.optionen[s.gewaehlt].text) + '</p><p class="richtig-waere">Richtig: ' + esc(K.kurzVon(s.karte)) + "</p>" : s.text ? '<p class="falsch-gewaehlt">Deine Antwort: ' + esc(s.text) + "</p>" : "") + K.md(s.karte.antwort) + "</details>";
+        var review = "";
+        if (s.form === "mc" && s.gewaehlt != null) {
+          review = s.note === 1 ? '<p class="hinweis">Mit Auswahlhilfe richtig: ' + esc(s.optionen[s.gewaehlt].text) + "</p>" :
+            '<p class="falsch-gewaehlt">Deine Wahl: ' + esc(s.optionen[s.gewaehlt].text) + '</p><p class="richtig-waere">Richtig: ' + esc(K.kurzVon(s.karte)) + "</p>";
+        } else if (s.text) review = '<p class="falsch-gewaehlt">Deine Antwort: ' + esc(s.text) + "</p>";
+        return '<details><summary><span class="status s-' + K.status(s.karte) + '"></span><span>' + esc(s.karte.frage) + "</span></summary>" + review + K.md(s.karte.antwort) + "</details>";
       }).join("") + "</div>";
     }
-    h += '<div class="knopfreihe">' + (einzig.length ? '<button class="knopf primaer" data-aktion="runde-fehler">Fehler gleich wiederholen</button>' : "") +
+    h += '<div class="knopfreihe">' + (einzig.length ? '<button class="knopf primaer" data-aktion="runde-fehler">' + (r.sofort ? "Noch einmal selbst versuchen" : "Fehler gleich wiederholen") + '</button>' : "") +
       (r.einheit ? '<a class="knopf" href="' + esc(K.adresse("einheit", r.einheit)) + '">Zur Einheit</a>' : "") +
       (r.art === "probetest" ? '<a class="knopf" href="#tests">Zu den Tests</a>' : "") +
       (f ? '<a class="knopf" href="' + esc(K.adresse("fach", f.id)) + '">Zum Fach</a>' : "") + '<a class="knopf" href="#start">Home</a></div></div>';
@@ -288,15 +329,16 @@
   }
   FB.aktion("runde-fehler", function () {
     var r = runde, karten = [], gesehen = {};
-    r.ergebnis.fragen.forEach(function (s) { if (s.note < 2 && !gesehen[s.karte.id]) { gesehen[s.karte.id] = 1; karten.push(s.karte); } });
-    starteRunde({ art: "ueben", titel: r.titel + " – Fehler", fachId: r.fachId, schritte: K.mische(karten).map(function (k) { return frageSchritt(k, "auto"); }), sofort: true, zurueck: r.zurueck });
+    r.ergebnis.fragen.forEach(function (s) { if (needsReview(s) && !gesehen[s.karte.id]) { gesehen[s.karte.id] = 1; karten.push(s.karte); } });
+    starteRunde({ art: "ueben", titel: r.titel + " – Fehler", fachId: r.fachId, schritte: K.mische(karten).map(function (k) { return frageSchritt(k, "abruf"); }), sofort: true, zurueck: r.zurueck });
   });
   FB.seite("runde", zeige);
   FB.option("runde", waehle);
   FB.taste("runde", function (ev, ziffer, weiterTaste) {
     var r = runde, sch = r && !r.vorbei && r.schritte[r.i];
     if (!r) return false;
-    if (r.vorbei) { if (ev.key === "Enter" && r.ergebnis && r.ergebnis.fragen.some(function (s) { return s.note < 2; })) { FB.aktionen["runde-fehler"](); return true; } return false; }
+    if (r.sofort && weiterTaste && ev.target.closest("button, a")) return false;
+    if (r.vorbei) { if (ev.key === "Enter" && r.ergebnis && r.ergebnis.fragen.some(needsReview)) { FB.aktionen["runde-fehler"](); return true; } return false; }
     if (!sch) { if (ziffer >= 0 && ziffer <= 2 && !r.sofort) { var b = document.querySelector('[data-aktion="test-note"][data-note="' + ziffer + '"]'); if (b) { b.click(); return true; } } return false; }
     if (sch.art === "frage" && sch.form === "mc" && ziffer >= 0 && !(r.sofort && sch.bewertet)) { waehle(ziffer); return true; }
     if (sch.art === "frage" && sch.form === "frei" && r.sofort && sch.aufgedeckt && !sch.bewertet && ziffer >= 0 && ziffer <= 2) { werte(sch, ziffer); zeige(); return true; }

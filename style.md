@@ -68,6 +68,10 @@ with `color-mix(in srgb, var(--fachfarbe) 16%, var(--flaeche))`, never with extr
 - `.pfad` / `.pfad-knoten` – zig-zag learning path; node states `aktuell` (pulsing), `offen`, `fertig` (gold ★), `gesperrt` (🔒).
 - `.schritte` / `.schritt` – the three unit steps with numbered circles (`fertig` green, `aktiv` subject colour).
 - `.karte` + `.optionen .option` – question card and answer buttons (`opt-richtig`, `opt-falsch`, `opt-aus`); keyboard labels `kbd`.
+- Recall practice: a visible label and full-width `textarea.eigene` (96 px minimum height,
+  10 × 12 px padding) above the wrapping `.knopfreihe` (10 px gap). Compare is primary and
+  disabled for blank input; mental recall, unknown and optional choice help are secondary.
+  Keep drafts read-only after reveal; partial results use neutral `.rueckmeldung` with explicit XP.
 - `.rueckmeldung.plus|minus`, `.bewertung` (three self-grading buttons) – feedback.
 - `.ergebnis-karte`, `.ergebnis-zahlen`, `.xp-gewinn`, `.schulnote.n1–n5` – session results; `.schulnote` colours 1 green → 5 red.
 - `.test-uhr` (sticky timer with bar, `.knapp` red under one minute) and `.test-nav` (question numbers) – practice tests.
