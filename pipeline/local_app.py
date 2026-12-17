@@ -24,6 +24,7 @@ from credential_store import protect, unprotect
 import chatgpt_oauth
 import setup_api
 import stoff
+import study_plans
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("FB_USER_DATA", Path.home() / ".faecherbuendel")).resolve()
@@ -187,7 +188,7 @@ def complete(cfg: dict, prompt: str) -> str:
                 body = {"model": cfg["model"], "input": prompt, "stream": False, "store": False,
                         "integrations": [], "reasoning": cfg["lmstudio_reasoning"],
                         "max_output_tokens": cfg.get("_max_tokens", 12000)}
-        if provider == "ollama":
+        if provider == "ollama" and not cfg.get("_plain"):
             # Ollama accepts a JSON schema as format and then constrains the output to it.
             body["format"] = cfg.get("_schema") or "json"
     request = urllib.request.Request(url, json.dumps(body).encode(), headers)
@@ -515,6 +516,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, {"token": TOKEN, "settings": cfg, "has_key": has_key, "jobs": all_jobs(), "data_dir": str(DATA), "max_upload": MAX_UPLOAD, "max_import_files": MAX_IMPORT_FILES, "max_import_bytes": MAX_IMPORT_BYTES,
                                    "stoff_dir": str(stoff.stoff_dir()), "stoff_available": stoff.stoff_dir().is_dir(),
                                    "vault_dir": str(stoff.vault_dir()), "vault_available": stoff.vault_dir().is_dir()})
+        if route == "/api/plans":
+            if not self.safe_request(mutate=True):
+                return self.send(403, {"error": "Session token required."})
+            return self.send(200, {"plans": study_plans.read_all(context())})
         if route.startswith("/api/stoff") or route.startswith("/api/vault/"):
             # Private lesson material and personal notes: the session token is required, like results.
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, max_num_fields=4)
@@ -555,7 +560,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             js = "\n".join("FB.fach(" + json.dumps(s, ensure_ascii=True).replace("<", "\\u003c") + ");" for s in quiz_subjects())
             return self.send(200, js.encode(), "text/javascript")
         allowed = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/app.css": "app.css", "/local.js": "local.js",
-                   "/markdown.js": "markdown.js", "/lernen.js": "lernen.js", "/runde.js": "runde.js", "/obsidian.js": "obsidian.js",
+                   "/markdown.js": "markdown.js", "/lernen.js": "lernen.js", "/vocabulary.js": "vocabulary.js", "/plans.js": "plans.js", "/runde.js": "runde.js", "/obsidian.js": "obsidian.js",
                    "/daten/einstellungen.js": "daten/einstellungen.js", "/vendor/katex/katex.min.js": "vendor/katex/katex.min.js", "/vendor/katex/katex.min.css": "vendor/katex/katex.min.css"}
         if route not in allowed:
             # KaTeX fonts: plain file names only, no sub-paths, served from the vendored folder.
@@ -577,6 +582,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if size <= 0 or size > MAX_UPLOAD:
                 raise ValueError("Upload must be between 1 byte and 512 MB.")
             route = urllib.parse.urlsplit(self.path).path
+            if route in {"/api/plans", "/api/plans/text", "/api/plans/preview", "/api/plans/ask"}:
+                if size > (12 * 1024 * 1024 if route.endswith("/text") else 1600000):
+                    raise ValueError("Zu groß. Maximal 12 MB pro Datei und 1,5 MB Text pro Plan.")
+                try:
+                    result = study_plans.post(context(), route, self.rfile.read(size), self.headers.get("X-Ext", ""))
+                except (TypeError, KeyError, OSError, RecursionError):
+                    raise ValueError("Lernplan konnte nicht verarbeitet werden.") from None
+                return self.send(200, result)
             if route == "/api/settings":
                 if size > 16384:
                     raise ValueError("Settings too large.")

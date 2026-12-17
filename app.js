@@ -21,6 +21,14 @@
 
   /* ---------- Speicher ---------- */
   function vervollstaendige(s) {
+    if (s.vocab != null) {
+      // Only scheduling data is portable; never keep typed answers in backups.
+      s.vocab = Object.fromEntries(Object.entries(s.vocab).filter(([id, v]) =>
+        /:(en|de|def)$/.test(id) && v && validDay(v.day) && validDay(v.next) &&
+        Number.isInteger(v.level) && v.level >= 0 && v.level <= 5 && typeof v.miss === "boolean"
+      ).map(([id, v]) => [id, {day:v.day, next:v.next, level:v.level, miss:v.miss}]));
+    }
+    if (!s.vocabLast || typeof s.vocabLast !== "object" || Array.isArray(s.vocabLast)) delete s.vocabLast;
     if (s.kurzrunden != null) {
       // Only local dates and non-negative counters survive a restore.
       s.kurzrunden = (Array.isArray(s.kurzrunden) ? s.kurzrunden : []).filter(function (row) {
@@ -1046,7 +1054,7 @@
   /* Adressen sind einfache Namen wie #training oder #fach-deutsch, weil manche Einbettungen nur solche
      weitergibt. Ältere Lesezeichen der Form #/fach/deutsch funktionieren weiter. */
   function adresse(seite, id) { return "#" + seite + (id ? "-" + id : ""); }
-  var SEITEN_MIT_ID = "fach|liste|schemata|schema|ansehen|einordnen|wortlaut|fall|pfad|stunde|thema|einheit|notiz|tests|schwaechen";
+  var SEITEN_MIT_ID = "lernplan|vokabeln|fach|liste|schemata|schema|ansehen|einordnen|wortlaut|fall|pfad|stunde|thema|einheit|notiz|tests|schwaechen";
   function ziel() {
     var h = location.hash.replace(/^#/, "");
     if (h.charAt(0) === "/") { var t = h.slice(1).split("/"); h = t[0] + (t[1] ? "-" + t[1] : ""); } // alte Lesezeichen #/fach/x
@@ -1136,7 +1144,7 @@
   });
 
   /* ---------- Routing ---------- */
-  var NAV = { start: "start", faecher: "faecher", fach: "faecher", pfad: "faecher", stunde: "faecher", thema: "faecher", einheit: "faecher", liste: "faecher",
+  var NAV = { lernplan: "tests", vokabeln: "lernen", start: "start", faecher: "faecher", fach: "faecher", pfad: "faecher", stunde: "faecher", thema: "faecher", einheit: "faecher", liste: "faecher",
     schemata: "faecher", schema: "faecher", ansehen: "faecher", einordnen: "faecher", wortlaut: "faecher", fall: "faecher",
     lernen: "lernen", schwaechen: "lernen", runde: "lernen", abfrage: "lernen", training: "lernen", serie: "lernen", sprint: "lernen",
     tests: "tests", probetest: "tests", einstellungen: "einstellungen", obsidian: "obsidian", notiz: "obsidian", daten: "daten" };

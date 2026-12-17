@@ -89,3 +89,11 @@ with `color-mix(in srgb, var(--fachfarbe) 16%, var(--flaeche))`, never with extr
 - Focus: 3 px accent outline with 2 px offset on every interactive element; disabled controls at 45 % opacity.
 - Status text uses `role="status"`; errors use `.local-error` text plus wording, never colour alone.
 - Minimum 44 px touch targets for buttons and inputs; no horizontal scrolling at 375 px.
+
+## Vocabulary practice
+Use the existing system typeface, surface, subject navigation and theme tokens. Center a single 720px column with a 26–38px prompt, 13px uppercase direction, 18px typed answer, 8px control gaps, 44px minimum targets and 16–30px card padding. Use native progress, labeled fields and keyboard focus. Selected controls mix accent with text for contrast. Amber means compare, green means matched; always include words. No remote images or fonts. The local Windows shortcut uses a built-in Windows icon; the app header keeps the existing brand diamond.
+
+## Exam and topic plans
+Use a single 820px-wide agenda, existing system font, subject-tinted surface (9%) and 6px subject rule. Header 23–32px, compact 14px date labels, 16px form text, 44px action targets. Active blocks use accent borders, completed blocks a green surface and a checked control. Below 600px stack date and task. Use native accessible details for solutions and editable text excerpts. AI previews are plain text inside scrollable secondary surfaces; no external assets.
+Print: A4 portrait, 10pt Segoe UI body, 21pt headings, #182641 body and #265ca0 headers. Keep each block together. Separate agenda, questions and answer key. Neither source text nor AI prompts appear on paper.
+The optional vocabulary workbook uses the small secondary button below the single-deck shortcut or deck title. No extra card, illustration or font.

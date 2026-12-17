@@ -12,7 +12,12 @@
   var lokal = FB.lokal = { aktiv: /^https?:$/.test(location.protocol), token: "", state: null, stoff: null, fehler: "" };
   lokal.bereit = lokal.aktiv ? fetch("/api/state").then(function (r) { if (!r.ok) throw new Error("state"); return r.json(); }).then(function (st) {
     lokal.state = st; lokal.token = st.token;
-    return fetch("/api/stoff", { headers: { "X-FB-Token": st.token } }).then(function (r) { return r.ok ? r.json() : { faecher: [] }; });
+    return Promise.all(["/api/stoff", "/api/plans"].map(function (url) {
+      return fetch(url, {headers: {"X-FB-Token": st.token}}).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; });
+    })).then(function (results) {
+      lokal.plans = results[1].plans;
+      return results[0].faecher ? results[0] : {faecher: []};
+    });
   }).then(function (stoff) {
     lokal.stoff = stoff;
     if (FB.geladen) K.route();
@@ -192,6 +197,8 @@
       '<div class="held-zahl"><b>' + plan.z.faellig + "</b><small>heute fällig</small></div></div></div>" +
       ring(100 * xp / ziel, xp + "<small> XP</small>", "gross") + "</section>";
     h += "<h2>Heute für dich</h2>" + reviewHistory();
+    if (FB.planLink) h += FB.planLink(null, true);
+    if (FB.vocabLink) h += FB.vocabLink();
     if (!plan.eintraege.length) h += '<p class="hinweis">Noch nichts geplant: Lade Stunden hoch oder starte unten ein Spiel.</p>';
     h += '<div class="plan-liste">' + plan.eintraege.map(function (e) {
       return '<article class="plan-item"' + (e.farbe ? ' style="--fachfarbe:' + esc(e.farbe) + '"' : "") + '><div class="plan-icon">' + e.icon + '</div><div class="plan-text"><b>' + esc(e.titel) + "</b><span>" + esc(e.text) + "</span></div>" +
@@ -271,6 +278,8 @@
     var teile = String(id).split("~"), f = K.fachVon(teile[0]), tab = teile[1] || "";
     if (!f) { app.innerHTML = '<p>Fach nicht gefunden. <a href="#faecher">Zu den Fächern</a></p>'; return; }
     var liste = einheiten(f), h = fachBanner(f, tab === "stoff" ? "stoff" : tab === "ueben" ? "ueben" : "fach");
+    if (FB.planLink) h += FB.planLink(f);
+    if (FB.vocabLink) h += FB.vocabLink(f);
     if (tab === "stoff") { h += "<h2>Stunden und Themen</h2>" + stundenListe(f, liste); app.innerHTML = h; return; }
     if (tab === "ueben") { app.innerHTML = h + uebenBereich(f); return; }
     var n = naechsteEinheit(f), schwach = schwacheThemen(f.id);
@@ -325,6 +334,7 @@
     var e = liste[i], s = einheitStatus(liste, i), es = einheitStand(e.key), gelesen = einheitGelesen(e), nFragen = e.karten.length;
     var h = breadcrumb([[f.name, K.adresse("fach", f.id)], ["Lernpfad", K.adresse("pfad", f.id)], [e.titel]]) +
       '<section class="fach-banner"' + fachStyle(f) + '><div class="fach-emoji">' + (s === "fertig" ? "★" : emoji(f)) + "</div><div><h1>" + esc(e.titel) + '</h1><p class="unter">Einheit ' + (i + 1) + " von " + liste.length + (e.datum ? " · Stunde vom " + datumText(e.datum) : "") + " · " + e.themen.length + " Themen · " + nFragen + " Fragen</p></div>" + ring(es.geuebt || 0) + "</section>";
+    if (FB.vocabLink) h += FB.vocabLink(e);
     if (s === "gesperrt") h += '<p class="hinweis karte-hinweis">🔒 Diese Einheit ist noch gesperrt: Übe zuerst die vorige Einheit (mindestens 60 %). Du kannst sie trotzdem öffnen.</p>';
     h += '<div class="schritte">' +
       '<div class="schritt ' + (gelesen ? "fertig" : "aktiv") + '"><div class="schritt-nr">1</div><div class="schritt-text"><b>Erklärung</b><span>' + (e.themen.length ? e.themen.filter(function (t) { return themaGelesen(t.key); }).length + " von " + e.themen.length + " Themen gelesen" : "Keine Themen hinterlegt") + "</span></div>" +
@@ -359,6 +369,7 @@
     var e = einheiten(f).filter(function (x) { return x.key === f.id + "~" + st.datum; })[0];
     var h = breadcrumb([[f.name, K.adresse("fach", f.id)], ["Stoff", K.adresse("fach", f.id) + "~stoff"], [st.titel]]) +
       '<section class="fach-banner"' + fachStyle(f) + '><div class="fach-emoji">' + emoji(f) + "</div><div><h1>" + esc(st.titel) + '</h1><p class="unter">' + esc(f.name) + " · " + datumText(st.datum) + " · " + st.themen.length + " Themen</p></div></section>";
+    if (e && FB.vocabLink) h += FB.vocabLink(e);
     h += '<div class="knopfreihe">' + (e ? '<a class="knopf primaer fach" href="' + esc(K.adresse("einheit", e.key)) + '"' + fachStyle(f) + ">Einheit lernen</a>" : "") +
       (st.themen.length ? '<a class="knopf" href="' + esc(K.adresse("thema", f.id + "~" + st.ordner + "~1")) + '">Themen durchgehen</a>' : "") +
       (st.transkript ? '<button class="knopf" data-aktion="transkript" data-fach="' + esc(f.name) + '" data-stunde="' + esc(st.ordner) + '">Transkript</button>' : "") + "</div>";
@@ -404,7 +415,7 @@
   /* ---------- Learning hub ---------- */
   FB.seite("lernen", function () {
     var alle = K.alleKarten(), z = K.zaehle(alle), schwach = schwacheThemen(null);
-    var h = "<h1>Lernen</h1><p class=\"unter\">Was heute dran ist – und alle Lernarten auf einen Blick.</p>";
+    var h = (FB.vocabLink ? FB.vocabLink() : "") + "<h1>Lernen</h1><p class=\"unter\">Was heute dran ist – und alle Lernarten auf einen Blick.</p>";
     h += '<div class="modi">' +
       '<article class="modus"><div class="modus-titel"><span class="modus-icon">🗂️</span>Karteikarten</div><p class="modus-text">Erst fällige, dann neue Karten aus allen Fächern. Nicht gewusste kommen in der Runde noch einmal.</p><div class="modus-zahl">' + z.faellig + '</div><div class="modus-info">heute fällig · ' + z.neu + ' neu</div><div class="zeile"><button class="knopf primaer" data-aktion="lernen-alle"' + (alle.length ? "" : " disabled") + ">Wiederholen</button></div></article>" +
       '<article class="modus"><div class="modus-titel"><span class="modus-icon">🎯</span>Schwächen üben</div><p class="modus-text">Themen, bei denen du oft falsch liegst, gezielt mit Erklärung und Fragen.</p><div class="modus-zahl">' + schwach.length + '</div><div class="modus-info">schwache Themen</div><div class="zeile"><a class="knopf primaer" href="#schwaechen">Ansehen</a><button class="knopf" data-aktion="runde-schwaechen"' + (schwach.length ? "" : " disabled") + ">Gleich üben</button></div></article>" +

@@ -584,3 +584,85 @@ ul.formulierung { padding-left: 20px; } ul.formulierung li { margin: 6px 0; }
   .schema-ergebnis .sterne, .schema-ergebnis .note { font-size: 26px; }
   .kopf-status .pille { font-size: 13px; padding: 4px 9px; }
 }
+/* Typed recall: one focus area; no right/wrong cues before submission. */
+.voc-link { margin: 12px 0 18px; }
+.voc-link .plan-icon { font-weight: 850; font-size: 19px; }
+.voc { max-width: 720px; margin: 8px auto 32px; overflow-wrap: anywhere; }
+.voc .box { padding: clamp(16px, 3vw, 30px); }
+.voc .chip, .voc .knopf, .voc-link .knopf { min-height: 44px; }
+.voc fieldset { border: 0; min-width: 0; padding: 0; margin: 0 0 20px; }
+.voc legend, .voc label { font-weight: 750; padding: 0; margin: 0 0 8px; }
+.voc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.voc-top { justify-content: space-between; }
+.voc progress { display: block; width: 100%; height: 10px; accent-color: var(--akzent); margin: 14px 0 24px; }
+.voc-kicker { font-weight: 800; font-size: 13px; letter-spacing: .075em; text-transform: uppercase; color: var(--text-2); margin: 0 0 10px; }
+.voc h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.17; margin: 0 0 18px; }
+.voc form { margin-top: 30px; }
+.voc input, .voc textarea, .voc select { width: 100%; background: var(--flaeche); color: var(--text); border-radius: 12px; border: 2px solid var(--linie); padding: 14px; display: block; margin: 8px 0 18px; font: inherit; font-size: 18px; }
+.voc .voc-compare { padding: 16px; border-left: 5px solid var(--mittel); border-radius: 10px; background: var(--mittel-flaeche); margin: 12px 0; }
+.voc .voc-ok { border-color: var(--gut); background: var(--gut-flaeche); }
+.voc .voc-compare p { margin: 6px 0; color: var(--text); }
+.voc .voc-compare b { font-size: 20px; }
+.voc details { margin: 12px 0; }
+.voc summary { cursor: pointer; font-weight: 700; padding-block: 10px; }
+.voc-result { border-top: 1px solid var(--linie); padding: 12px 0; }
+.voc #voc-go { width: 100%; margin-top: 10px; }
+.voc .primaer, .voc .chip[aria-pressed=true], .voc-link .primaer { background: color-mix(in srgb,var(--akzent) 72%,var(--text)); border-color: color-mix(in srgb,var(--akzent-dunkel) 80%,var(--text)); }
+
+/* Exam plans: readable, keyboard-friendly agenda with expandable worked checks. */
+.sp {max-width:820px;margin:0 auto 36px;overflow-wrap:anywhere}
+.sp-top,.sp-tools {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+.sp-top {justify-content:space-between;font-size:14px}
+.sp-link {margin:14px 0}
+.sp-link .plan-text span {display:block}
+.sp-link .plan-icon {font-weight:800;color:var(--text);background:var(--gut-flaeche)}
+.sp .knopf,.sp .chip,.sp-tools .knopf,.sp-tools .chip,.sp-link .knopf {min-height:44px}
+.sp .primaer,.sp .chip[aria-pressed=true] {background:color-mix(in srgb,var(--akzent) 72%,var(--text));border-color:color-mix(in srgb,var(--akzent-dunkel) 80%,var(--text))}
+.sp-hero {background:color-mix(in srgb,var(--fachfarbe) 9%,var(--flaeche));border-radius:var(--radius);border-left:6px solid var(--fachfarbe);padding:10px clamp(14px,3vw,26px)}
+.sp-hero h1 {margin:10px 0;font-size:clamp(23px,4vw,32px)}
+.sp-hero progress {width:100%;height:13px;accent-color:var(--fachfarbe)}
+.sp h2,.sp h3 {margin:8px 0 12px}
+.sp .box p {color:var(--text);line-height:1.55}
+.sp .box {scroll-margin-top:85px}
+.sp-row {display:flex;align-items:flex-start;gap:14px;background:var(--flaeche);margin:8px 0;padding:14px 18px;border:1px solid var(--linie);border-radius:16px}
+.sp-row details {flex:1;min-width:0}
+.sp-row summary span {font-size:14px;color:var(--text-2);margin-right:12px}
+.sp summary {cursor:pointer;padding:7px 0;min-height:40px}
+.sp summary:focus-visible {outline:3px solid var(--akzent);outline-offset:3px}
+.sp-next {border:2px solid var(--akzent)}
+.sp-done {background:var(--gut-flaeche)}
+.sp-answer {background:var(--gut-flaeche);padding:10px 14px;border-radius:12px;margin:14px 0}
+.sp-answer summary {font-weight:750}
+.sp label,.sp legend {display:block;font-weight:650;margin:12px 0}
+.sp fieldset {border:1px solid var(--linie);border-radius:12px;min-width:0}
+.sp input:not([type=checkbox],[type=file]),.sp textarea,.sp select {display:block;width:100%;min-width:0;max-width:100%;min-height:46px;font:inherit;font-weight:400;font-size:16px;padding:10px;background:var(--flaeche);color:var(--text);border:1.5px solid var(--linie);border-radius:10px;margin:6px 0}
+.sp input[type=checkbox] {width:24px;height:24px;flex-shrink:0;accent-color:var(--akzent);cursor:pointer;margin:6px 0}
+.sp label.sp-check {display:flex;align-items:center;gap:10px;font-weight:500;margin:0;min-height:44px}
+.sp .sp-source {padding:12px 0;border-bottom:1px solid var(--linie)}
+.sp-source summary {font-size:14px}
+.sp .sp-tools label.knopf {margin:0;position:relative;display:flex}
+.sp-file {position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.sp label:focus-within .sp-file {outline:0}
+.sp .knopf:focus-within {outline:3px solid var(--akzent);outline-offset:3px}
+.sp-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.sp pre,.sp #sp-output {white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);max-height:380px;overflow:auto;background:var(--flaeche-2);padding:16px;border-radius:12px}
+.sp #sp-output:empty {display:none}
+@media(max-width:600px){.sp-row summary b {display:block}.sp-row{padding:10px 12px;gap:10px}.sp .box{padding:14px}.sp-tools>*{flex:1 1 auto;justify-content:center}.sp .chip{white-space:normal}}
+.sp-paper {display:none}
+@media print {
+  body:has(.sp-paper) {background:white;color:#182641;font:10pt/1.35 "Segoe UI",sans-serif;margin:0;padding:0}
+  body:has(.sp-paper) :is(.hauptnav,.kopf,.skip,.sp > :not(.sp-paper),#toast) {display:none!important}
+  body:has(.sp-paper) :is(.shell,main,#app,.sp,.sp-paper) {display:block;width:auto;max-width:none;min-height:0;margin:0;padding:0;overflow:visible}
+  .sp-sheet {break-before:page;padding:3mm 4mm}
+  .sp-sheet:first-child {break-before:auto}
+  .sp-sheet header,.sp-sheet footer {color:#265ca0;font-size:10pt;font-weight:bold;letter-spacing:1px}
+  .sp-sheet footer {margin-top:5mm;padding-top:3mm;border-top:1px solid #265ca0}
+  .sp-sheet h1 {font-size:21pt;color:#13294b;margin:2mm 0}
+  .sp-sheet p {color:#35465f;margin:1.5mm 0 3mm}
+  .sp-sheet em {font-style:normal;color:#265ca0}
+  .sp-print-row,.sp-sheet article {break-inside:avoid;border-top:1px solid #c5d0df;padding:2.4mm 0}
+  .sp-print-row {display:grid;grid-template-columns:29mm 1fr;gap:3mm;font-size:9.5pt}
+  .sp-print-row>b {color:#265ca0}
+  .sp-sheet article:has(strong) {padding:4mm 0}
+  .sp-sheet article:has(strong)>b {font-size:12pt}
+}

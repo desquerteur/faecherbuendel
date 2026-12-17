@@ -406,7 +406,8 @@
     if (fachId && K.fachVon(fachId)) { testWahl.fach = fachId; testWahl.themen = []; }
     var f = testWahl.fach ? K.fachVon(testWahl.fach) : null, pool = f ? (f.karten || []) : K.alleKarten();
     if (f && testWahl.themen.length) pool = pool.filter(function (k) { return testWahl.themen.indexOf(k.thema) >= 0; });
-    var h = "<h1>📝 Probetests</h1><p class=\"unter\">Wie ein Test in der Schule: Fragen auf Zeit, keine Hilfe, Bewertung und Note am Ende.</p>";
+    var h = (FB.vocabLink ? FB.vocabLink(f) : "") + "<h1>📝 Probetests</h1><p class=\"unter\">Wie ein Test in der Schule: Fragen auf Zeit, keine Hilfe, Bewertung und Note am Ende.</p>";
+    if (FB.planLink) h += FB.planLink(f);
     h += '<section class="box" id="test-setup"><h3>Neuer Test</h3><p>Fach</p><div class="chips">' + [["", "Alle Fächer"]].concat(FB.faecher.filter(function (x) { return (x.karten || []).length; }).map(function (x) { return [x.id, x.name, x.farbe]; })).map(function (x) {
       return '<button class="chip' + (x[2] ? " fach" : "") + '" style="--fachfarbe:' + esc(x[2] || "") + '" data-aktion="test-fach" data-fach="' + esc(x[0]) + '" aria-pressed="' + (testWahl.fach === x[0]) + '">' + (x[2] ? '<span class="punkt"></span>' : "") + esc(x[1]) + "</button>";
     }).join("") + "</div>";
