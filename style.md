@@ -102,3 +102,6 @@ The optional vocabulary workbook uses the small secondary button below the singl
 Untimed exercise blocks use the plan column, existing theme and system font, tabular numbers, 1.75 line spacing and pre-wrapped working. Ratings use labeled buttons with a 5px status rule and a 2px selected outline. Group indicators wrap with 6px gaps. Sticky navigation has a 90px scroll allowance.
 Journal entries reuse the plan card and body type with 1.55 line height. Photo previews fit the column, max 58vh high with 12px corners and vertical margins. Keep private answers, photos and prompts out of all family exports.
 Use the existing plan column, surface, text, action and theme tokens. Four labeled status buttons use a 4px rule in text-2, schlecht, mittel and gut; labels always accompany color. Counts and clock use 24px type. Dashboard spacing is 8–16px, cards have 16px corners, and counts collapse to two columns below 431px. Reuse the plan print sheet for an answer-free overview.
+
+### Exercise references and fractions
+Use a 15px semibold secondary reference line beneath each exercise heading, 12px below. Center plain-text fractions on the text midline, with a 1.45px current-color rule, 1.26 line height and 94% nested size. Preserve typed source text and raw problem identifiers. The preview below free-text calculations uses the same rendering as the worked solution.

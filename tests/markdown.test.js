@@ -67,4 +67,13 @@ check(h.includes('<a href="https://a.b" target="_blank" rel="noopener noreferrer
 h = md.render('Zeile mit Umbruch  \nzweite', o);
 check(h.includes('<br>'), 'two trailing spaces break the line: ' + h);
 
+const ratio=md.fractions;
+check(ratio("(x − (12 − 5x)/3)/2").split('class="math-ratio"').length===3,"nested fraction");
+check(ratio("(x − 3)(x + 3)/(x(x + 3))").includes('class="math-top">(x − 3)(x + 3)</span>'),"adjacent factors");
+check(ratio("3a/(a + 1)³").includes('class="math-bottom">(a + 1)³</span>'),"power on grouped denominator");
+check(ratio("2 500/1 000 000").includes('class="math-bottom">1 000 000</span>'),"digit grouping");
+check(ratio("4,5/1,5").includes('class="math-top">4,5</span>'),"decimal comma");
+check(ratio("km/h · m/s² · https://example.com/a/b · 12/09/2026")==="km/h · m/s² · https://example.com/a/b · 12/09/2026","units and non-math slashes");
+check(!ratio("<img src=x/2>").includes("<img"),"escaped plain text");
+check(md.inline("Rechne 1/x und "+String.fromCharCode(96)+"1/x"+String.fromCharCode(96)).includes("<code>1/x</code>"),"literal code");
 console.log(n + ' Markdown-Prüfungen bestanden');

@@ -2,6 +2,13 @@
 (function(FB){
   "use strict";
   const K=FB.kern;
+  const math=window.FBMarkdown.fractions;
+  function reference(text,context){
+    const rx=/^(?:(?:Nr\.?|Beispiel|Aufgabe|Übung)\s*)?(\d+(?:\.\d+)+|[A-Z]\d+|\d+(?=[.)]\s|\s*[a-z]\)))(?:[.)])?(?:\s*\(?([a-z])\))?/i;
+    const match=context.trim().match(rx);
+    const letter=text.trim().match(/^\(?([a-z])\)/i)?.[1]||match?.[2];
+    return [match?.[1]||"",letter||""];
+  }
   function identity(text){
     let a=2166136261,b=5381;
     for(const c of text){a=Math.imul(a^c.codePointAt(0),16777619);b=Math.imul(b,33)^c.codePointAt(0);}
@@ -83,9 +90,9 @@
       const seen=new Set();
       page('<div class="sp-tools">'+button("overview","← Alle Blöcke")+link(p.id,"Lernplan")+'</div><h1>'+esc(heading(g))+'</h1>'+
         '<p>Auf Papier oder hier rechnen. Öffne den Lösungsweg erst zum Vergleichen.</p>'+
-        g.items.map((x,i)=>'<article class="box ex-task" id="sp-task'+i+'"><small>'+esc(p.topics[x.i].name)+' · '+esc(x.source)+'</small><h2>Aufgabe '+(i+1)+'</h2><div class="ex-lines">'+esc(x.q)+'</div>'+
+        g.items.map((x,i)=>'<article class="box ex-task" id="sp-task'+i+'"><small>'+esc(p.topics[x.i].name)+'</small><h2>Aufgabe '+(i+1)+'</h2><div class="ex-ref">'+esc(x.source)+'</div><div class="ex-lines">'+math(x.q)+'</div>'+
           '<label>Dein Rechenweg (optional)<textarea id="sp-work'+i+'" rows="3" maxlength="2200"></textarea></label>'+
-          '<details><summary>Lösung & Rechenweg</summary><div class="ex-lines sp-answer">'+esc(x.a)+'</div></details>'+
+          '<div class="ex-lines" id="sp-math'+i+'"></div><details><summary>Lösung & Rechenweg</summary><div class="ex-lines sp-answer">'+math(x.a)+'</div></details>'+
           '<div class="sp-tools"><button class="knopf ma-3" data-mark="right">Richtig</button><button class="knopf ma-1" data-mark="wrong">Falsch</button><button class="knopf ma-2" data-mark="later">Später</button></div>'+
           '<div class="sp-tools">'+button("help"+i,"Mit KI prüfen ↗")+'<span role="status" id="sp-status'+i+'">'+label(x)+'</span></div></article>').join("")+
         '<section class="box" id="sp-more"></section>');
@@ -98,6 +105,7 @@
       }
       g.items.forEach((x,i)=>{
         const root=by("task"+i),msg=by("status"+i);
+        by("work"+i).oninput=e=>{by("math"+i).innerHTML=/[\/⁄∕]/.test(e.target.value)?math(e.target.value):"";};
         by("help"+i).onclick=async()=>{
           const response=by("work"+i).value.trim();
           const item=entry(planTopic(p,x.i),{question:x.q,response,solution:x.a,reason:"Übungsblock",level:done(x)?3:1,elapsed:0});
@@ -135,14 +143,23 @@
         button("readpages","Nur diese Seiten lesen")+'<p id="sp-notice" role="status"></p><div id="sp-texts"></div></section>'+
         '<form id="sp-capture" class="box"><h2>Aufgabe prüfen</h2><p>Vergleiche Bruchstriche, Vorzeichen und Aufgabennummer mit der Vorlage. Entferne ausgeschlossene Beispiele.</p>'+
         '<label>Quelle mit Seite<input required maxlength="400" id="sp-refname" value="Eigene Aufgabe"></label>'+
+        '<div class="sp-grid"><label>Buchnummer<input id="sp-number" maxlength="24" placeholder="z. B. 2.45"></label><label>Teilaufgabe<input id="sp-letter" maxlength="8" placeholder="z. B. b"></label></div>'+
+        '<p class="unter">Nummer und Buchstaben an der Vorlage prüfen. Leer lassen, wenn nicht angegeben.</p>'+
         '<label>Aufgabenstellung<textarea required rows="5" maxlength="4000" id="sp-problem"></textarea></label>'+
         '<label>Lösung mit Rechenweg<textarea required rows="6" maxlength="8000" id="sp-path"></textarea></label>'+
         '<div class="sp-tools">'+button("solve","Lösungsweg mit KI erarbeiten ↗")+'<button class="knopf primaer">Zum Block hinzufügen</button></div><p id="sp-msg" role="status"></p></form>');
       const topic=()=>p.topics[+by("index").value];
+      function takeProblem(q,context,name){
+        const [number,letter]=reference(q,context);
+        by("number").value=number;by("letter").value=letter;
+        by("problem").value=q;by("refname").value=name.slice(0,330);by("path").value="";
+        by("number").focus();by("capture").scrollIntoView();
+      }
       function change(){
         by("ref").textContent=topic().ref||"Keine Seiten vorgegeben.";
         by("pages").value=suggested(topic().ref);by("texts").replaceChildren();
         by("problem").value=by("path").value="";by("refname").value="Eigene Aufgabe";
+        by("number").value=by("letter").value="";
       }
       change();by("index").onchange=change;by("cancel").onclick=overview;
       by("readpages").onclick=async()=>{
@@ -176,7 +193,8 @@
                   take.onclick=()=>{
                     const q=text.value.slice(text.selectionStart,text.selectionEnd)||text.value;
                     if(!q.trim()||q.length>4000){notice.textContent="Eine Aufgabe mit höchstens 4 000 Zeichen markieren.";return;}
-                    by("problem").value=q.trim();by("refname").value=name.slice(0,400);by("path").value="";by("problem").focus();
+                    const prefix=text.value.slice(0,text.selectionStart).split(/\n/).reverse().find(line=>reference("",line)[0]);
+                    takeProblem(q.trim(),reference("",q)[0]?q:prefix||q,name);
                   };
                   const result=document.createElement("p");result.setAttribute("role","status");
                   use.onclick=async()=>{
@@ -200,8 +218,7 @@
                 const sel=window.getSelection();
                 const text=sel&&b.contains(sel.anchorNode)&&b.contains(sel.focusNode)&&sel.toString().trim()||q.trim();
                 if(text.length>4000){notice.textContent="Bitte eine einzelne Aufgabe markieren.";return;}
-                by("problem").value=text;by("refname").value=name.slice(0,400);by("path").value="";
-                by("problem").focus();by("capture").scrollIntoView();
+                takeProblem(text,q,name);
               };
               part.appendChild(b);
             }
@@ -219,6 +236,11 @@
       by("capture").onsubmit=async e=>{
         e.preventDefault();
         const i=+by("index").value,row=["problem","path","refname"].map(id=>by(id).value.trim()),msg=by("msg");
+        const number=by("number").value.trim(),letter=by("letter").value.trim().replace(/[()]/g,"");
+        if(letter&&!number){msg.textContent="Bitte die zugehörige Nummer eintragen.";return;}
+        if(number)row[2]="Nr. "+number+(letter?" "+letter+")":"")+" · "+row[2];
+        else if(row[2].includes(" · S. "))row[2]="Nr. nicht angegeben · "+row[2];
+        if(row[2].length>400){msg.textContent="Bitte die Quellenangabe kürzen.";return;}
         if(row.some(v=>!v)||all.some(x=>x.i===i&&x.q===row[0])){msg.textContent="Neue Aufgabe, Quelle und Lösung angeben.";return;}
         const draft=copy(p);
         draft.topics[i].exercises=[...all.filter(x=>x.i===i).map(x=>[x.q,x.a,x.source]),row];

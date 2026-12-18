@@ -245,11 +245,12 @@
       return { x: x, s: Math.abs(kurzVon(x).length - laenge) / laenge + Math.random() * 0.3 };
     }).sort(function (a, b) { return a.s - b.s; }).map(function (o) { return o.x; });
   }
+  function mathText(value) { return (window.FBMarkdown?.fractions || esc)(value); }
   function optionenHtml(optionen, bewertet, gewaehlt) {
     return '<div class="optionen">' + optionen.map(function (o, i) {
       var kl = "option";
       if (bewertet) kl += o.richtig ? " opt-richtig" : i === gewaehlt ? " opt-falsch" : " opt-aus";
-      return '<button class="' + kl + '" data-option="' + i + '"' + (bewertet ? " disabled" : "") + "><kbd>" + (i + 1) + "</kbd><span>" + esc(o.text) + "</span></button>";
+      return '<button class="' + kl + '" data-option="' + i + '"' + (bewertet ? " disabled" : "") + "><kbd>" + (i + 1) + "</kbd><span>" + mathText(o.text) + "</span></button>";
     }).join("") + "</div>";
   }
   function kartenKopf(k, extra) {
@@ -372,7 +373,7 @@
         if (q && (k.frage + " " + k.antwort + " " + (k.thema || "")).toLowerCase().indexOf(q) < 0) return;
         var t = k.thema || "Ohne Thema";
         if (!gruppen[t]) { gruppen[t] = ""; themen.push(t); }
-        gruppen[t] += '<details><summary><span class="status s-' + status(k) + '"></span><span>' + esc(k.frage) +
+        gruppen[t] += '<details><summary><span class="status s-' + status(k) + '"></span><span>' + mathText(k.frage) +
           (k.pruefungsfrage ? ' <span class="marker pf">Prüfungsfrage</span>' : "") + "</span></summary>" + md(k.antwort) +
           (k.quelle ? '<div class="quelle">Quelle: ' + esc(k.quelle) + "</div>" : "") + "</details>";
       });
@@ -410,7 +411,7 @@
       '<div class="balken"><i style="width:' + (100 * sitzung.pos / gesamt).toFixed(1) + '%"></i></div><span>' + nr + " / " + gesamt + "</span></div>";
     h += '<div class="karte" style="--fachfarbe:' + esc(f.farbe || "") + '">' +
       kartenKopf(k, '<span class="marker">' + ({ neu: "neu", schwach: "schwach", lernt: "am Lernen", sicher: "sicher" })[status(k)] + "</span>");
-    h += '<p class="frage">' + esc(k.frage) + "</p>";
+    h += '<p class="frage">' + mathText(k.frage) + "</p>";
     h += '<textarea class="eigene" id="eigene" placeholder="Deine Antwort (optional) – erst selbst in ganzen Sätzen formulieren, dann aufdecken"></textarea>';
     if (!sitzung.aufgedeckt) {
       h += '<div class="knopfreihe"><button class="knopf primaer" data-aktion="aufdecken">Antwort zeigen</button>' +
@@ -471,7 +472,7 @@
     if (offen.length) {
       h += "<h2>Noch einmal anschauen</h2><div class=\"liste\">";
       offen.forEach(function (k) {
-        h += "<details><summary><span class=\"status s-" + status(k) + "\"></span><span>" + esc(k.frage) + "</span></summary>" + md(k.antwort) + "</details>";
+        h += "<details><summary><span class=\"status s-" + status(k) + "\"></span><span>" + mathText(k.frage) + "</span></summary>" + md(k.antwort) + "</details>";
       });
       h += "</div>";
     }
@@ -576,7 +577,7 @@
     h += '<div class="karte" style="--fachfarbe:' + esc(f.farbe || "") + '">' +
       kartenKopf(k, (t.istWiederholung ? '<span class="marker">noch einmal</span>' : "") +
         '<span class="marker">möglich: ' + vorzeichen(punkteFuer(sp, rk, 1, false, t.optionen ? t.optionen.length : 0)) + " / " + vorzeichen(punkteFuer(sp, rk, 0, false, t.optionen ? t.optionen.length : 0)) + "</span>");
-    h += '<p class="frage">' + esc(k.frage) + "</p>";
+    h += '<p class="frage">' + mathText(k.frage) + "</p>";
     if (t.optionen) h += optionenHtml(t.optionen, t.bewertet, t.gewaehlt);
     else h += '<textarea class="eigene" id="eigene" placeholder="' + esc(txt("freieAntwort", "Deine Antwort in ganzen Sätzen – so, wie du sie in der Prüfung schreiben würdest")) + '"></textarea>';
     if (t.bewertet && t.letzte) {
@@ -683,7 +684,7 @@
       '<div class="sitzung-punkte">Rekord ' + Math.max(s.rekordVorher, s.n) + "<small>Stufe „" + esc(s.stufe.name) + "“ · Joker " + (s.joker ? "1 übrig" : "verbraucht") + "</small></div></div>";
     h += '<div class="serienpunkte">' + Array.apply(null, Array(Math.min(s.n, 40))).map(function () { return "<i></i>"; }).join("") + "</div>";
     h += '<div class="karte' + (s.bewertet && !s.vorbei ? " blitz-gut" : "") + '" style="--fachfarbe:' + esc(f.farbe || "") + '">' + kartenKopf(k);
-    h += '<p class="frage">' + esc(k.frage) + "</p>" + optionenHtml(s.optionen, s.bewertet, s.gewaehlt);
+    h += '<p class="frage">' + mathText(k.frage) + "</p>" + optionenHtml(s.optionen, s.bewertet, s.gewaehlt);
     if (s.vorbei) {
       var lob = s.neuerRekord ? "Neuer Rekord! 🎉" : s.n >= 10 ? "Starke Serie!" : s.n >= 5 ? "Gut gemacht!" : "Jede Serie macht dich sicherer.";
       h += '<div class="rueckmeldung minus">Serie beendet bei <b>' + s.n + "</b>. " + esc(lob) +
@@ -800,7 +801,7 @@
       '<div class="sprint-hinweis ' + (s.hinweis.charAt(0) === "+" ? "plus" : "minus") + '">' + esc(s.hinweis) + "&nbsp;</div>";
     h += '<div class="karte' + (s.bewertet ? (s.optionen[s.gewaehlt].richtig ? " blitz-gut" : " blitz-schlecht") : "") + '" style="--fachfarbe:' + esc(f.farbe || "") + '">' +
       kartenKopf(k, '<span class="marker">Stufe „' + esc(s.stufe.name) + "“</span>") +
-      '<p class="frage">' + esc(k.frage) + "</p>" + optionenHtml(s.optionen, s.bewertet, s.gewaehlt) + "</div>" +
+      '<p class="frage">' + mathText(k.frage) + "</p>" + optionenHtml(s.optionen, s.bewertet, s.gewaehlt) + "</div>" +
       '<div class="tastenhinweis">Tasten <kbd>1</kbd>–<kbd>' + s.optionen.length + "</kbd>. Combo 5 = +3 s, 10 = +4 s, ab 20 alle 10 = +5 s. Fehler: −" + (s.dauer >= 180 ? 10 : 5) + " s.</div></div>";
     app.innerHTML = h;
   }

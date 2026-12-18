@@ -700,3 +700,12 @@ ul.formulierung { padding-left: 20px; } ul.formulierung li { margin: 6px 0; }
 .plan-item .sp-tools {display:flex;flex-wrap:wrap;gap:6px}
 @media(max-width:600px){.plan-item.sp-link {flex-wrap:wrap}.plan-item.sp-link .sp-tools {width:100%}.plan-item.sp-link .sp-tools a {flex:1 1 auto}}
 @media(max-width:430px){.ma-count{grid-template-columns:repeat(2,1fr)}}
+
+/* Real fraction bars in plain-text exercises and nested worked examples. */
+.math-ratio {display:inline-grid;grid-template-columns:auto;vertical-align:middle;line-height:1.26;text-align:center;margin:.15em .12em;white-space:nowrap;max-width:100%;font-variant-numeric:tabular-nums}
+.math-ratio > span {display:block;padding:.08em .26em}
+.math-ratio > .math-top {border-bottom:1.45px solid currentColor}
+.math-ratio .math-ratio {font-size:.94em}
+.ex-lines {overflow-x:auto;padding-block:3px}
+.ex-lines:empty {display:none}
+.ex-ref {font-size:15px;font-weight:650;color:var(--text-2);margin:0 0 12px;overflow-wrap:anywhere}

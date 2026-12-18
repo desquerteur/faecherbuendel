@@ -141,10 +141,58 @@
     if (/^(https?:|mailto:|obsidian:|#)/i.test(url)) return url;
     return "";
   }
+  // Parse only plain text, never HTML. A parenthesis group is one operand;
+  // adjoining factors stay together, while an explicit product ends an operand.
+  function fractions(value) {
+    const text=String(value??"");
+    if(!/[\/⁄∕]/.test(text))return esc(text);
+    const tokens=text.match(/(?:https?:\/\/|www\.)\S+|\d{1,2}\/\d{1,2}\/\d{2,4}\b|\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?(?:[ \u00a0](?:kg|mg|g|cm|mm|km|ml|m|l|s|h|€|%)(?!\p{L}))?|\p{L}+|[⁰¹²³⁴⁵⁶⁷⁸⁹₀-₉]+|\^[+-]?\d+|[ \t]+|./gsu)||[];
+    let pos=0;
+    function parse(depth){
+      const parts=[];
+      const emit=(raw,html=esc(raw),atom=false,inner=null)=>{
+        const last=parts.at(-1);
+        if(atom&&last?.atom&&!last.fraction){
+          last.html+=html; last.raw+=raw;last.inner=null;
+        }else parts.push({raw,html,atom,inner});
+      };
+      while(pos<tokens.length){
+        const s=tokens[pos++];
+        if(s===")"&&depth){pos--;break;}
+        if(s==="("&&depth<32){
+          const start=pos, inside=parse(depth+1);
+          if(tokens[pos]===")"){
+            const raw="("+tokens.slice(start,pos++).join("")+")";
+            emit(raw,"("+inside+")",true,inside);
+          }else emit("(","("+inside);
+        }else emit(s,esc(s),/^(?:\d(?!.*\/)|[a-zA-Zα-ωΑ-Ω]{1,3}$|[⁰¹²³⁴⁵⁶⁷⁸⁹₀-₉]|\^)/u.test(s));
+      }
+      const result=[];
+      for(let i=0;i<parts.length;i++){
+        const token=parts[i];
+        if(/^[\/⁄∕]$/.test(token.raw)){
+          const l=result.length-1-Number(/^[ \t]+$/.test(result.at(-1)?.raw));
+          let r=i+1+Number(/^[ \t]+$/.test(parts[i+1]?.raw));
+          const sign=/^[−-]$/.test(parts[r]?.raw)?parts[r++].html:"";
+          const a=result[l],b=parts[r];
+          if(a?.atom&&b?.atom&&!/^(?:km\/h|m\/s|m\/s²|g\/l|mg\/l|kg\/m³|cm\/s|s\/t|und\/oder|Ein\/Aus|I\/O)$/i.test(a.raw+"/"+b.raw)){
+            result.length=l;
+            result.push({atom:true,fraction:true,raw:"",html:'<span class="math-ratio"><span class="math-top">'+
+              (a.inner??a.html)+'</span><span class="math-bottom">'+sign+(b.inner??b.html)+'</span></span>'});
+            i=r;continue;
+          }
+        }
+        result.push(token);
+      }
+      return result.map(t=>t.html).join("");
+    }
+    return parse(0);
+  }
+
   function inline(text, o) {
     o = o || {};
     var s = String(text == null ? "" : text), out = "", i = 0, n = s.length;
-    function flush(plain) { out += esc(plain); }
+    function flush(plain) { out += fractions(plain); }
     var buf = "";
     while (i < n) {
       var ch = s[i], rest = s.slice(i), m;
@@ -342,5 +390,5 @@
     return "h-" + String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 80);
   }
 
-  window.FBMarkdown = { render: render, inline: inline, tex: tex, esc: esc, anker: anker };
+  window.FBMarkdown = { render: render, inline: inline, tex: tex, esc: esc, anker: anker, fractions: fractions };
 })();

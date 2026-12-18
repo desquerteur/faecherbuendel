@@ -2,6 +2,7 @@
 (function (FB) {
   "use strict";
   const K=FB.kern, L=FB.lokal, esc=K.esc, app=document.querySelector("#app");
+  const math=window.FBMarkdown.fractions;
   const by = id => app.querySelector("#sp-"+id);
   const plans = () => L.plans || [];
   const copy = v => JSON.parse(JSON.stringify(v));
@@ -99,10 +100,10 @@
     }
     group(p.sessions,11,"Dein Zeitplan",(s,i)=>'<div class="sp-print-row"><b>'+(s.done?"✓":"□")+' '+pretty(s.day)+'<br>'+s.minutes+' min</b><div><b>'+esc(s.title)+'</b> · Ziel '+s.topics.map(n=>n+1).join(", ")+
       '<br>'+esc(s.action)+'</div></div>',p.intro||"Nach dem Üben abhaken. Markiere, was du noch einmal ohne Hilfe lösen möchtest.");
-    group(p.topics,5,"Lernziele & Kurzchecks",(t,i)=>'<article><b>'+(i+1)+' · '+esc(t.name)+'</b><br><em>'+esc(t.ref||"")+'</em><p>'+esc(t.goal||"")+'</p><strong>'+esc(t.question||"Notiere ein passendes Beispiel.")+'</strong></article>',
+    group(p.topics,5,"Lernziele & Kurzchecks",(t,i)=>'<article><b>'+(i+1)+' · '+esc(t.name)+'</b><br><em>'+esc(t.ref||"")+'</em><p>'+esc(t.goal||"")+'</p><strong>'+math(t.question||"Notiere ein passendes Beispiel.")+'</strong></article>',
       "Zuerst selbst lösen. Schreib den ganzen Rechenweg auf ein eigenes Blatt. Die Kontrollen folgen getrennt.");
     const checks=p.topics.map((t,i)=>({...t,n:i+1})).filter(t=>t.answer);
-    group(checks,10,"Kontrolle & Probe",t=>'<article><b>'+t.n+' · '+esc(t.name)+'</b><br>'+esc(t.answer)+'</article>',
+    group(checks,10,"Kontrolle & Probe",t=>'<article><b>'+t.n+' · '+esc(t.name)+'</b><br>'+math(t.answer)+'</article>',
       "Vergleiche erst nach dem Rechnen. Markiere die erste abweichende Zeile und löse die Aufgabe morgen neu.");
     return '<div class="sp-paper">'+pages.join("")+'</div>';
   }
@@ -151,7 +152,7 @@
       const blocks=p.sessions.filter(s=>s.topics.includes(i));
       return '<details class="box" id="sp-goal'+i+'"><summary><b>'+(i+1)+' · '+esc(t.name)+'</b> · '+blocks.filter(s=>s.done).length+'/'+blocks.length+' Blöcke</summary>'+
         '<p>'+esc(t.ref||"")+'</p><div>'+esc(t.goal||"Erkläre die Grundidee ohne Unterlagen und löse zwei passende Aufgaben.")+'</div>'+
-        (t.question?'<h3>Kurzcheck</h3><div>'+esc(t.question)+'</div><details class="sp-answer"><summary>Lösung & Probe</summary>'+esc(t.answer)+'</details>':'')+
+        (t.question?'<h3>Kurzcheck</h3><div>'+math(t.question)+'</div><details class="sp-answer"><summary>Lösung & Probe</summary>'+math(t.answer)+'</details>':'')+
         '<div class="sp-tools"><button class="knopf klein" data-ai="'+i+'">Mit Quellen üben</button><button class="knopf klein" data-days="'+i+'">Termine zeigen</button></div></details>';
     }).join("");
     app.querySelectorAll("[data-ai]").forEach(b=>b.onclick=()=>{detail(p,"sources");by("topic").value=b.dataset.ai;by("topic").focus();});
@@ -256,7 +257,7 @@
         if(log)await journal("put",[x]);
         return;
       }
-      out.textContent=answer+"\n\nKI-Vorschlag · Zahlen, Vorzeichen und Ergebnis selbst nachprüfen.";
+      out.innerHTML=math(answer)+"\n\nKI-Vorschlag · Zahlen, Vorzeichen und Ergebnis selbst nachprüfen.";
       if(payload.mode==="scan"){
         out.appendChild(document.createElement("br"));
         out.insertAdjacentHTML("beforeend",button("adopt","Als Quelle übernehmen und prüfen"));
@@ -368,8 +369,8 @@
     root.innerHTML=link("ampel"+(scope?"~"+scope:""),"← Prüfungsampel")+'<h1>Lernverlauf</h1><p>Nur in diesem Browser · nicht in der Familienübersicht. Beim Löschen der Browserdaten gehen diese Einträge verloren.</p>'+
       (list.map((x,i)=>'<details class="box"><summary>'+esc(x.date+" · "+x.subject+" · "+x.name+" · "+(x.answer?"KI-Gespräch":x.exam?"Wochenprobe":signals[x.level]))+'</summary>'+
         (x.exam?'<p>KI-Vorschlag · '+x.exam.length+' Aufgabenpaare. Kontrolllösungen können Fehler enthalten.</p><button class="knopf" data-exam="'+i+'">Probe starten</button>':
-        x.answer?'<pre>'+esc(x.note)+'</pre><pre>'+esc(x.answer)+'</pre><p>'+esc(x.refs||"")+'</p>':
-        '<p>'+esc(x.question)+'</p><pre>'+esc(x.response||"Auf Papier")+'</pre><p>'+esc(x.reason+" · "+clock(x.elapsed)+" für die Runde")+'</p><p>'+esc(x.solution)+'</p>')+
+        x.answer?'<pre>'+esc(x.note)+'</pre><pre>'+math(x.answer)+'</pre><p>'+esc(x.refs||"")+'</p>':
+        '<p>'+math(x.question)+'</p><pre>'+math(x.response||"Auf Papier")+'</pre><p>'+esc(x.reason+" · "+clock(x.elapsed)+" für die Runde")+'</p><p>'+math(x.solution)+'</p>')+
         picture(x.photo)+(!x.exam?'<button class="knopf" data-ask="'+i+'">'+(x.answer?"Rückfrage stellen":"Lösung prüfen lassen")+'</button>':'')+
         '<button class="chip" data-remove="'+i+'">Eintrag löschen</button></details>').join("")||"<p>Noch keine gespeicherten Runden.</p>");
     root.querySelectorAll("[data-ask]").forEach(b=>b.onclick=()=>openJournalItem(list[b.dataset.ask]));
@@ -587,7 +588,7 @@
       const reasons=["Noch nicht verstanden","Rechen- oder Lesefehler","Zu langsam / mit Hilfe","Selbstständig richtig"];
       page('<h1>'+(expired?"Zeit abgelaufen":"Abgegeben")+' · '+clock(elapsed)+'</h1><p>Vergleiche deine Lösung ehrlich. Grün ist nur für fristgerecht abgeschlossene Aufgaben möglich.</p>'+
         '<form id="sp-mark">'+set.map(({t,pair,ready,response},i)=>'<section class="box"><h2>'+(i+1)+' · '+esc(t.name)+'</h2>'+K.md(pair[0])+
-        '<p><b>Dein Ergebnis:</b> '+esc(response||(ready?"siehe Papier":"nicht abgegeben"))+'</p><div class="sp-answer"><b>Kontrolle</b>'+K.md(pair[1])+'</div>'+
+        '<p><b>Dein Ergebnis:</b> '+math(response||(ready?"siehe Papier":"nicht abgegeben"))+'</p><div class="sp-answer"><b>Kontrolle</b>'+K.md(pair[1])+'</div>'+
         pickPhoto("proof"+i,"Foto deiner Rechnung (optional)")+'<div id="sp-thumb'+i+'"></div>'+
         '<label>Selbstkontrolle<select required id="sp-grade'+i+'"><option value="">Bitte auswählen</option>'+
         reasons.map((r,j)=>j===3&&!ready?"":option(j,r,false)).join("")+'</select></label></section>').join("")+
@@ -633,7 +634,7 @@
           (keep?'<a class="knopf klein" target="_blank" rel="noopener" href="#lernplan-review~'+entries[i].id+'">Lösung mit KI prüfen ↗</a>':'')+
           (second?'<p>'+esc(signals[level(d,t)])+' → '+signals[results[i].level]+'</p>':'')+
           (results[i].level!==3?'<details><summary>Aufgabe & Kontrolle</summary>'+K.md(pair[0])+
-          (response?'<b>Dein Ergebnis</b><pre>'+esc(response)+'</pre>':'')+'<b>Kontrolle</b>'+K.md(pair[1])+'</details>'+
+          (response?'<b>Dein Ergebnis</b><pre>'+math(response)+'</pre>':'')+'<b>Kontrolle</b>'+K.md(pair[1])+'</details>'+
           (t.plan?'<a class="knopf klein" target="_blank" rel="noopener" href="#lernplan-coach~'+esc(t.plan.id)+'~'+t.index+'">Mit Quellen lernen ↗</a>':''):"")+'</article>').join("")+
           '<p>'+(set.every(v=>v.t.pool.length>1)?"Nächste Runde: gleiche Themen, andere Aufgaben.":"Themen mit nur einer Aufgabe wiederholen dieselbe Frage. Im Plan kannst du Varianten ergänzen.")+'</p>'+
           '<div class="sp-tools">'+(second&&items[0].fixed?"":button("again",second?"Weitere Runde":"Training 2 starten",true))+button("back","Zur Ampel")+link("journal"+(scope?"~"+scope:""),"Lernverlauf")+'</div>');
