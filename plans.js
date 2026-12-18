@@ -32,7 +32,7 @@
   FB.planLink = (f,home=false)=>{
     if (!L.plans) return "";
     const p=plans().find(p=>(!f||p.subject===f.name) && p.date>=K.heuteIso() && next(p));
-    if(home) return p?summary(p):"";
+    if(home) return (p?summary(p):"")+'<div class="sp-tools">'+link("ampel","Prüfungsampel · Training auf Zeit")+'</div>';
     return (p?summary(p):"")+'<div class="sp-tools">'+link("","Alle Lernpläne")+link("neu"+(f?"~"+f.id:""),"+ Themenplan")+'</div>';
   };
   async function api(endpoint,value,ext) {
@@ -49,7 +49,7 @@
   }
   function page(html) {app.innerHTML='<section class="sp">'+html+'</section>';}
   function index() {
-    page('<div class="sp-top"><h1>Lernpläne</h1>'+link("neu","+ Neuer Plan")+'</div><p class="unter">Ein Termin, ausgewählte Themen und ein eigener Fortschritt pro Prüfung.</p>'+
+    page('<div class="sp-top"><h1>Lernpläne</h1>'+link("neu","+ Neuer Plan")+link("ampel","Prüfungsampel")+'</div><p class="unter">Ein Termin, ausgewählte Themen und ein eigener Fortschritt pro Prüfung.</p>'+
       (plans().map(summary).join("")||'<p>Noch kein Plan. Starte mit einem Thema.</p>'));
   }
   function create(fid) {
@@ -108,7 +108,7 @@
   }
   function detail(p,tab="schedule") {
     const f=subject(p), n=done(p), s=next(p);
-    page('<div class="sp-top">'+link("","← Lernpläne")+button("print","Drucken / PDF")+'<span>'+esc(p.subject)+' · '+esc(p.kind)+'</span></div>'+
+    page('<div class="sp-top">'+link("","← Lernpläne")+link("ampel~p:"+p.id,"Prüfungsampel")+button("print","Drucken / PDF")+'<span>'+esc(p.subject)+' · '+esc(p.kind)+'</span></div>'+
       '<header class="sp-hero" style="--fachfarbe:'+esc(f?.farbe||"var(--akzent)")+'"><div class="sp-top"><b>'+full(p.date)+'</b><b>'+until(p.date)+'</b></div><h1>'+esc(p.title)+'</h1>'+
       '<progress max="'+p.sessions.length+'" value="'+n+'" aria-label="Erledigte Lernblöcke"></progress>'+
       '<div class="sp-top"><span>'+n+' / '+p.sessions.length+' Blöcke erledigt</span><span>'+p.topics.length+' Lernziele</span></div></header>'+
@@ -248,9 +248,202 @@
       }catch(err){if(request===epoch)msg.textContent=err.message;}
     };
   }
+  // Timed practice is deliberately independent of XP, schedule ticks and AI calls.
+  const signals=["Offen","Rot","Gelb","Grün"];
+  const clock=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+  const badge=n=>'<span class="ma-tag ma-'+n+'">'+signals[n]+'</span>';
+  const memoryKey="fb.mastery.1";
+  function records(){
+    try {
+      const data=JSON.parse(localStorage.getItem(memoryKey)||"{}");
+      if(data && typeof data==="object" && !Array.isArray(data))return data;
+    } catch {}
+    return null;
+  }
+  function saveRecords(change){
+    const data=records();
+    try{
+      if(!data)throw Error();
+      change(data);
+      localStorage.setItem(memoryKey,JSON.stringify(data));
+      return true;
+    }catch{K.melde("Speichern fehlgeschlagen. Bitte Browserspeicher prüfen.");return false;}
+  }
+  function bank(){
+    const items=[];
+    function add(scope,subject,name,questions,plan,index){
+      const key=JSON.stringify([scope,name]);
+      const pool=questions.filter((pair,i)=>Array.isArray(pair)&&pair.every(v=>typeof v==="string"&&v.trim())&&pair.length===2&&questions.findIndex(q=>q?.[0]===pair[0])===i);
+      items.push({key,scope,subject,name,pool,plan,index});
+    }
+    for(const p of plans())p.topics.forEach((t,i)=>{
+      const cards=subject(p)?.karten?.filter(c=>c.thema===t.name)||[];
+      add("p:"+p.id,p.subject,t.name,[[t.question,t.answer],...(Array.isArray(t.variants)?t.variants:[]),...cards.map(c=>[c.frage,c.antwort])],p,i);
+    });
+    for(const f of FB.faecher)for(const name of K.themenVon(f)){
+      add("f:"+f.id,f.name,name,f.karten.filter(c=>c.thema===name).map(c=>[c.frage,c.antwort]));
+    }
+    return items;
+  }
+  function history(d,t){return Array.isArray(d[t.key])?d[t.key]:[];}
+  function level(d,t){const n=history(d,t).at(-1)?.level;return [1,2,3].includes(n)?n:0;}
+  function mastery(scope=""){
+    const d=records();
+    if(!d)return page("<p>Lokaler Speicher nicht lesbar. Dein Stand wurde nicht überschrieben.</p>");
+    const all=bank(), scopes=new Map(all.map(t=>[t.scope,t.plan?t.subject+" · "+t.plan.title:t.subject+" · Karten"]));
+    if(!scopes.has(scope))scope="";
+    const rows=all.filter(t=>!scope||scope===t.scope);
+    const pin=Array.isArray(d.priority)?d.priority:[];
+    const totals=signals.map((_,n)=>rows.filter(t=>level(d,t)===n).length);
+    const trail=t=>history(d,t).slice(-4).map(h=>signals[h.level]).join(" → ")||"Noch nicht geprüft";
+    const rank=t=>[2,0,1,3][level(d,t)]+(pin.includes(t.subject)?0:4);
+    rows.sort((a,b)=>rank(a)-rank(b)||history(d,a).length-history(d,b).length);
+    const p=rows[0]?.plan;
+    const title=scopes.get(scope)||"Alle Fächer & Pläne";
+    page('<div class="sp-top"><a href="#start">← Start</a>'+link(scope&&p?p.id:"",scope&&p?"Zum Plan":"Lernpläne")+button("family","Übersicht drucken / PDF")+'</div>'+
+      '<h1>Prüfungsampel</h1><label>Bereich<select id="sp-scope">'+option("","Alle Fächer & Pläne",!scope)+[...scopes].map(([k,v])=>option(k,v,k===scope)).join("")+'</select></label>'+
+      '<div class="ma-count">'+signals.map((v,n)=>'<button class="ma-'+n+'" data-level="'+n+'" aria-pressed="false"><b>'+totals[n]+'</b>'+v+'</button>').join("")+'</div>'+
+      '<p class="unter">Rot: noch nicht verstanden · Gelb: mit Hilfe oder mehr Zeit · Grün: selbstständig im Zeitlimit. Farbe zum Filtern antippen.</p>'+
+      '<details><summary>Fächer vorziehen · '+pin.length+' gewählt</summary><div class="sp-tools">'+[...new Set(all.map(t=>t.subject))].map(s=>'<label class="sp-check"><input type="checkbox" data-priority value="'+esc(s)+'" '+(pin.includes(s)?"checked":"")+'>'+esc(s)+'</label>').join("")+'</div></details>'+
+      '<form class="box" id="sp-setup"><h2>Ohne Hilfe antreten</h2><div class="sp-tools">'+button("mini","Kurzrunde · 3 in 15 min")+button("full","Große Probe")+'</div>'+
+      '<div class="sp-grid"><label>Aufgaben<input type="number" id="sp-size" min="1" max="60" required></label><label>Minuten gesamt<input type="number" min="1" max="360" id="sp-time" required></label></div>'+
+      '<p id="sp-choice"></p><button class="knopf primaer" id="sp-go">Training starten</button><p class="unter">Täglich kurz, einmal pro Woche eine große Probe. Zeiten sind Vorschläge. Bewertung durch dich, nur in diesem Browser.</p></form>'+
+      '<div id="sp-board"></div><div class="sp-paper"><section class="sp-sheet"><header>'+esc(K.heuteIso())+' · Selbstkontrolle</header><h1>'+esc(title)+'</h1><p>'+signals.map((v,n)=>v+": "+totals[n]).join(" · ")+'</p>'+
+      rows.map(t=>'<article><b>'+esc(t.subject+" · "+t.name)+'</b> — '+esc(trail(t))+'</article>').join("")+'</section></div>');
+    by("family").onclick=()=>window.print();
+    by("scope").onchange=e=>{location.hash="lernplan-ampel"+(e.target.value?"~"+encodeURIComponent(e.target.value):"");};
+    app.querySelectorAll("[data-priority]").forEach(b=>b.onchange=()=>{
+      if(saveRecords(data=>{data.priority=[...app.querySelectorAll("[data-priority]:checked")].map(x=>x.value);}))mastery(scope);
+    });
+    let selected=-1, pool=[];
+    function preset(full){
+      const size=Math.max(1,Math.min(full?60:3,pool.length));
+      by("size").value=size;
+      by("time").value=size*5;
+      preview();
+    }
+    function preview(){
+      const n=Math.min(pool.length,Math.max(0,Math.min(60,+by("size").value)));
+      by("choice").textContent=n? n+" Aufgaben · zuerst "+pool.slice(0,3).slice(0,n).map(t=>t.name).join(", ")+(n>3?" …":""):"Keine Aufgaben mit Lösung in dieser Auswahl.";
+      by("go").disabled=!n;
+    }
+    function draw(){
+      const shown=rows.filter(t=>selected<0||level(d,t)===selected);
+      pool=shown.filter(t=>t.pool.length);
+      by("size").max=Math.max(1,Math.min(pool.length,60));
+      preset(false);
+      by("board").innerHTML=shown.map((t,i)=>{
+        const h=history(d,t), last=h.at(-1);
+        return '<article class="ma-row"><div><small>'+esc(scopes.get(t.scope))+'</small><h3>'+esc(t.name)+'</h3>'+badge(level(d,t))+' '+esc(trail(t))+
+          (last?'<p>'+esc(last.date)+' · '+esc(last.reason)+' · Runde: '+clock(last.elapsed)+' von '+esc(last.minutes)+':00 min ('+esc(last.count)+' Aufg.)</p>':'')+
+          '</div><div class="sp-tools">'+(t.pool.length?'<button class="knopf klein" data-solo="'+i+'">Einzeln · 5 min</button>':'')+
+          (t.plan?'<button class="chip" data-extra="'+i+'">+ Aufgabe</button><button class="chip" data-coach="'+i+'">Quellen & KI</button>':'')+'</div></article>';
+      }).join("")||"<p>Noch keine Themen in dieser Auswahl.</p>";
+      by("board").querySelectorAll("[data-solo]").forEach(b=>b.onclick=()=>begin([shown[b.dataset.solo]],5,scope));
+      by("board").querySelectorAll("[data-extra]").forEach(b=>b.onclick=()=>extra(shown[b.dataset.extra],scope));
+      by("board").querySelectorAll("[data-coach]").forEach(b=>b.onclick=()=>coach(shown[b.dataset.coach]));
+      app.querySelectorAll("[data-level]").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.level===selected)));
+    }
+    app.querySelectorAll("[data-level]").forEach(b=>b.onclick=()=>{selected=selected===+b.dataset.level?-1:+b.dataset.level;draw();});
+    by("mini").onclick=()=>preset(false);by("full").onclick=()=>preset(true);
+    by("size").oninput=preview;
+    by("setup").onsubmit=e=>{e.preventDefault();begin(pool.slice(0,+by("size").value),+by("time").value,scope);};
+    draw();
+  }
+  function extra(t,scope){
+    page('<form id="sp-new" class="box"><h2>'+esc(t.name)+'</h2><p>Ergänze z. B. eine Aufgabe aus deiner alten Prüfung. Nur im lokalen Plan, keine automatische KI-Anfrage.</p><label>Aufgabe<textarea required maxlength="2000" id="sp-q"></textarea></label><label>Kontrolllösung<textarea required maxlength="3000" id="sp-a"></textarea></label><button class="knopf primaer">Im Plan speichern</button>'+button("back","Zurück")+'<p role="status" id="sp-msg"></p></form>');
+    by("back").onclick=()=>mastery(scope);
+    by("new").onsubmit=async e=>{
+      e.preventDefault();const root=e.target,q=by("q").value.trim(),a=by("a").value.trim();
+      if(!q||!a||t.pool.some(x=>x[0]===q)){by("msg").textContent="Bitte eine neue Aufgabe mit Lösung eintragen.";return;}
+      const draft=copy(t.plan), topic=draft.topics[t.index];
+      topic.variants=[...(topic.variants||[]),[q,a]];
+      root.inert=true;
+      try{await persist(draft);if(root.isConnected){mastery(scope);K.melde("Aufgabe ergänzt.");}}
+      catch(err){if(root.isConnected){root.inert=false;by("msg").textContent=err.message;}}
+    };
+  }
+  function coach(t){
+    detail(t.plan,"sources");by("topic").value=t.index;by("mode").value="explain";
+    by("note").value="Erkläre die Grundidee mit den freigegebenen Quellen. Frage nach meinem ersten Fehler und gib danach eine ähnliche Aufgabe mit anderen Werten, ohne die Lösung zu verraten.";
+    by("note").scrollIntoView({block:"center"});
+  }
+
+  function begin(items,minutes,scope,second=false){
+    const d=records();
+    if(!d||!items.length)return;
+    const set=items.map(t=>{
+      const idx=((history(d,t).at(-1)?.idx??-1)+1)%t.pool.length;
+      return {t,idx,pair:t.pool[idx]};
+    });
+    const start=Date.now(), end=start+minutes*60000;
+    page('<div class="ma-clock"><b>'+(second?"Training 2":"Training 1")+' · '+set.length+' Aufgaben</b><strong id="sp-clock" role="timer"></strong></div>'+
+      '<p>Arbeite ohne KI oder Unterlagen. Auf Papier? Markiere jede fertige Aufgabe vor Ablauf. Nicht markierte Aufgaben zählen bei Zeitablauf als offen.</p>'+
+      set.map(({t,pair},i)=>'<section class="box"><small>'+esc(t.subject+" · "+t.name)+'</small><h2>Aufgabe '+(i+1)+'</h2>'+K.md(pair[0])+
+      '<label>Dein Ergebnis (optional)<textarea id="sp-response'+i+'" rows="2" maxlength="4000"></textarea></label><label class="sp-check"><input id="sp-ready'+i+'" type="checkbox">Aufgabe fertig</label></section>').join("")+
+      '<div class="sp-tools">'+button("finish","Abgeben & vergleichen",true)+button("cancel","Abbrechen")+'</div>');
+    window.scrollTo(0,0);
+    const el=by("clock");
+    function tick(){
+      if(!el.isConnected){clearInterval(timer);return;}
+      const remain=Math.ceil((end-Date.now())/1000);
+      if(remain<=0)return finish(true);
+      el.textContent=clock(remain);
+    }
+    const timer=setInterval(tick,250);tick();
+    by("cancel").onclick=()=>{clearInterval(timer);mastery(scope);};
+    by("finish").onclick=()=>finish(Date.now()>=end);
+    function finish(expired){
+      clearInterval(timer);
+      if(!el.isConnected)return;
+      const elapsed=Math.min(minutes*60,Math.ceil((Date.now()-start)/1000));
+      set.forEach((v,i)=>{
+        v.response=by("response"+i).value.trim();
+        v.ready=by("ready"+i).checked||(!expired&&!!v.response);
+      });
+      const reasons=["Noch nicht verstanden","Rechen- oder Lesefehler","Zu langsam / mit Hilfe","Selbstständig richtig"];
+      page('<h1>'+(expired?"Zeit abgelaufen":"Abgegeben")+' · '+clock(elapsed)+'</h1><p>Vergleiche deine Lösung ehrlich. Grün ist nur für fristgerecht abgeschlossene Aufgaben möglich.</p>'+
+        '<form id="sp-mark">'+set.map(({t,pair,ready,response},i)=>'<section class="box"><h2>'+(i+1)+' · '+esc(t.name)+'</h2>'+K.md(pair[0])+
+        '<p><b>Dein Ergebnis:</b> '+esc(response||(ready?"siehe Papier":"nicht abgegeben"))+'</p><div class="sp-answer"><b>Kontrolle</b>'+K.md(pair[1])+'</div>'+
+        '<label>Selbstkontrolle<select required id="sp-grade'+i+'"><option value="">Bitte auswählen</option>'+
+        reasons.map((r,j)=>j===3&&!ready?"":option(j,r,false)).join("")+'</select></label></section>').join("")+
+        '<button class="knopf primaer">Auswertung speichern</button></form>');
+      window.scrollTo(0,0);
+      by("mark").onsubmit=e=>{
+        e.preventDefault();
+        const results=set.map(({idx,t},i)=>{
+          const grade=+by("grade"+i).value;
+          return {date:K.heuteIso(),idx,minutes,count:set.length,elapsed,level:[1,2,2,3][grade],reason:reasons[grade]};
+        });
+        if(!saveRecords(data=>set.forEach(({t},i)=>{data[t.key]=[...history(data,t),results[i]].slice(-40);})))return;
+        const missed=set.filter((_,i)=>results[i].level!==3);
+        const previous=history(d,set[0].t).at(-1);
+        page('<h1>'+(second?"Vergleich":"Lernphase")+'</h1><h2>'+(set.length-missed.length)+' von '+set.length+' sicher im Zeitlimit</h2>'+
+          '<p>Rundenzeit: '+(second&&previous?clock(previous.elapsed)+' → ':"")+clock(elapsed)+' · Limit: '+minutes+':00 min</p>'+
+          '<p>'+(missed.length?"Finde den ersten falschen Schritt. Löse die Aufgabe erneut auf Papier und erkläre, was du jetzt anders machst.":"Gut gemacht. Prüfe später mit etwas Abstand, ob es noch sitzt.")+'</p>'+
+          set.map(({t,pair,response},i)=>'<article class="box">'+badge(results[i].level)+' <b>'+esc(t.name)+'</b><p>'+esc(results[i].reason)+'</p>'+
+          (second?'<p>'+esc(signals[level(d,t)])+' → '+signals[results[i].level]+'</p>':'')+
+          (results[i].level!==3?'<details><summary>Aufgabe & Kontrolle</summary>'+K.md(pair[0])+
+          (response?'<b>Dein Ergebnis</b><pre>'+esc(response)+'</pre>':'')+'<b>Kontrolle</b>'+K.md(pair[1])+'</details>'+
+          (t.plan?'<a class="knopf klein" target="_blank" rel="noopener" href="#lernplan-coach~'+esc(t.plan.id)+'~'+t.index+'">Mit Quellen lernen ↗</a>':''):"")+'</article>').join("")+
+          '<p>'+(set.every(v=>v.t.pool.length>1)?"Nächste Runde: gleiche Themen, andere Aufgaben.":"Themen mit nur einer Aufgabe wiederholen dieselbe Frage. Im Plan kannst du Varianten ergänzen.")+'</p>'+
+          '<div class="sp-tools">'+button("again",second?"Weitere Runde":"Training 2 starten",true)+button("back","Zur Ampel")+'</div>');
+        by("again").onclick=()=>begin(items,minutes,scope,true);
+        by("back").onclick=()=>mastery(scope);
+        window.scrollTo(0,0);
+      };
+    }
+  }
+
+
   FB.seite("lernplan",id=>{
     filter=-1;
     if(!L.plans){page('<p>Für Lernpläne brauchst du den lokalen Server. Öffne die Fächerbündel-App. Wenn sie bereits läuft, warte kurz oder lade neu.</p>');return;}
+    if(id==="ampel"||id?.startsWith("ampel~"))return mastery(id.slice(6));
+    if(id?.startsWith("coach~")){
+      const [,pid,i]=id.split("~"), p=plans().find(p=>p.id===pid);
+      if(p&&Number.isInteger(+i)&&p.topics[+i])return coach({plan:p,index:+i});
+    }
     if(id==="neu"||id?.startsWith("neu~")) return create(id.split("~")[1]);
     const p=plans().find(p=>p.id===id);
     if(p) detail(p);else index();

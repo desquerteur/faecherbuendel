@@ -97,3 +97,6 @@ Use the existing system typeface, surface, subject navigation and theme tokens. 
 Use a single 820px-wide agenda, existing system font, subject-tinted surface (9%) and 6px subject rule. Header 23–32px, compact 14px date labels, 16px form text, 44px action targets. Active blocks use accent borders, completed blocks a green surface and a checked control. Below 600px stack date and task. Use native accessible details for solutions and editable text excerpts. AI previews are plain text inside scrollable secondary surfaces; no external assets.
 Print: A4 portrait, 10pt Segoe UI body, 21pt headings, #182641 body and #265ca0 headers. Keep each block together. Separate agenda, questions and answer key. Neither source text nor AI prompts appear on paper.
 The optional vocabulary workbook uses the small secondary button below the single-deck shortcut or deck title. No extra card, illustration or font.
+
+### Timed practice and mastery
+Use the existing plan column, surface, text, action and theme tokens. Four labeled status buttons use a 4px rule in text-2, schlecht, mittel and gut; labels always accompany color. Counts and clock use 24px type. Dashboard spacing is 8–16px, cards have 16px corners, and counts collapse to two columns below 431px. Reuse the plan print sheet for an answer-free overview.

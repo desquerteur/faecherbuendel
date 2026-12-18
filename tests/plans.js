@@ -58,5 +58,33 @@ const path=require("node:path");
   });
   assert.deepEqual(code,[403,400,400,400,200]);assert.deepEqual(errors,[]);
   console.log("OK: create, dedupe, tracking, mobile, text import, role isolation, provider switch, consent, revision conflict.");
+  await page.reload();await click('a[href^="#lernplan-ampel~"]');
+  await el("#sp-size").waitFor();await fit();
+  assert.equal(await el(".ma-row").count(),2);
+  for (const q of ["Exercise A","Exercise B"]) {
+    await click("[data-extra]");
+    await el("#sp-q").fill(q);await el("#sp-a").fill("Private solution");
+    await click("#sp-new button");await el("#sp-size").waitFor();
+  }
+  await page.reload();await click("#sp-go");await fit();
+  assert((await el("#app").innerText()).includes("Exercise A"));
+  assert.equal(await page.getByText("Private solution").count(),0);
+  assert.equal(await el("#sp-preview").count(),0);
+  await el("#sp-response0").fill("Temporary answer");await click("#sp-finish");
+  await page.getByText("Private solution").first().waitFor();
+  await el("#sp-grade0").selectOption("1");await click("#sp-mark button");
+  await click("#sp-again");assert((await el("#app").innerText()).includes("Exercise B"));
+  await el("#sp-ready0").check();await click("#sp-finish");
+  await el("#sp-grade0").selectOption("3");await click("#sp-mark button");
+  await page.getByText("Gelb → Grün",{exact:true}).waitFor();await click("#sp-back");
+  await page.reload();await el(".ma-row .ma-3").waitFor();
+  assert(!(await page.evaluate(()=>localStorage.getItem("fb.mastery.1"))).includes("Temporary answer"));
+  await page.emulateMedia({media:"print"});assert(await el(".sp-paper").isVisible());
+  assert(!(await el(".sp-paper").innerText()).includes("Private solution"));await page.emulateMedia({media:"screen"});
+  await click('[data-level="3"]');await click("#sp-go");
+  await page.evaluate(()=>{const n=Date.now();Date.now=()=>n+1000000;});
+  await el("#sp-grade0").waitFor();assert.equal(await el('#sp-grade0 option[value="3"]').count(),0);
+  assert.deepEqual(errors,[]);
+  console.log("OK: timed practice, delayed answers, new variant, history, expiry, private print.");
  } finally {if(browser)await browser.close();server.kill();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

@@ -666,3 +666,21 @@ ul.formulierung { padding-left: 20px; } ul.formulierung li { margin: 6px 0; }
   .sp-sheet article:has(strong) {padding:4mm 0}
   .sp-sheet article:has(strong)>b {font-size:12pt}
 }
+
+/* Mastery dashboard: keep status labels legible without color. */
+.ma-count {display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:16px 0}
+.ma-0 {--signal:var(--text-2)}
+.ma-1 {--signal:var(--schlecht)}
+.ma-2 {--signal:var(--mittel)}
+.ma-3 {--signal:var(--gut)}
+.ma-count button,.ma-tag {border:1px solid var(--linie);border-top:4px solid var(--signal);border-radius:12px;background:color-mix(in srgb,var(--signal) 9%,var(--flaeche));color:var(--text);padding:10px 4px;font:inherit;cursor:pointer}
+.ma-count b {font-size:24px;display:block}
+.ma-count [aria-pressed=true] {outline:2px solid var(--text)}
+.ma-tag {display:inline-block;font-size:14px;font-weight:700;padding:4px 10px;border-top-width:1px;border-left:5px solid var(--signal);cursor:default}
+.ma-row,.ma-clock {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px;border:1px solid var(--linie);border-radius:16px;background:var(--flaeche);margin:10px 0}
+.ma-row>div:first-child {min-width:0;flex:1 1 270px}
+.ma-row h3 {margin:5px 0 8px}
+.ma-row p,.ma-row .sp-tools {margin:6px 0}
+.ma-clock {position:sticky;top:76px;z-index:3;box-shadow:0 4px 16px #0001}
+.ma-clock strong {font-variant-numeric:tabular-nums;font-size:24px}
+@media(max-width:430px){.ma-count{grid-template-columns:repeat(2,1fr)}}

@@ -683,6 +683,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 class Server(http.server.ThreadingHTTPServer):
+    # Absorb parallel module requests when a browser opens a cold tab on Windows.
+    request_queue_size = 64
     daemon_threads = True
 
     def server_bind(self):
