@@ -567,7 +567,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # JSON values only: never execute provider-generated code or render raw HTML.
             js = "\n".join("FB.fach(" + json.dumps(s, ensure_ascii=True).replace("<", "\\u003c") + ");" for s in quiz_subjects())
             return self.send(200, js.encode(), "text/javascript")
-        allowed = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/app.css": "app.css", "/local.js": "local.js",
+        allowed = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/app.css": "app.css", "/local.js": "local.js", "/blocks.js": "blocks.js",
                    "/markdown.js": "markdown.js", "/lernen.js": "lernen.js", "/vocabulary.js": "vocabulary.js", "/plans.js": "plans.js", "/runde.js": "runde.js", "/obsidian.js": "obsidian.js",
                    "/daten/einstellungen.js": "daten/einstellungen.js", "/vendor/katex/katex.min.js": "vendor/katex/katex.min.js", "/vendor/katex/katex.min.css": "vendor/katex/katex.min.css"}
         if route not in allowed:
@@ -590,6 +590,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if size <= 0 or size > MAX_UPLOAD:
                 raise ValueError("Upload must be between 1 byte and 512 MB.")
             route = urllib.parse.urlsplit(self.path).path
+            if route == "/api/plans/pages":
+                return self.send(200, study_plans.pages(self.rfile.read(size), self.headers.get("X-Pages", ""),
+                                                        self.headers.get("X-Scan") == "1"))
             if route in {"/api/plans", "/api/plans/text", "/api/plans/preview", "/api/plans/ask"}:
                 if size > (12 * 1024 * 1024 if route.endswith("/text") else 4000000 if route.endswith(("/preview", "/ask")) else 1600000):
                     raise ValueError("Zu groß. Maximal 12 MB pro Datei und 1,5 MB Text pro Plan.")

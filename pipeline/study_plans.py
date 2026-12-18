@@ -45,6 +45,12 @@ def valid(p):
         require(isinstance(p[k], list) and lo <= len(p[k]) <= hi and all(isinstance(t, dict) for t in p[k]))
     for t in p["topics"]:
         string(t["name"], 160)
+        exercises = t.get("exercises", [])
+        require(isinstance(exercises, list))
+        for row in exercises:
+            require(isinstance(row, list) and len(row) == 3)
+            for value, limit in zip(row, (4000, 8000, 400)):
+                string(value, limit)
         variants = t.get("variants", [])
         require(isinstance(variants, list))
         for pair in variants:
@@ -92,6 +98,44 @@ def save(app, value):
         plan["rev"] += 1
         app.write_json(path, plan)
     return {"rev": plan["rev"]}
+
+
+def pages(data, selection, scan=False):
+    """Local page-indexed import. Keep only the selected text, never the book."""
+    import io
+    from pypdf import PdfReader
+    require(data.startswith(b"%PDF-"), "Bitte eine PDF auswählen.")
+    require(re.fullmatch(r"[1-9]\d{0,4}(,[1-9]\d{0,4}){0,39}", selection), "Wähle 1 bis 40 PDF-Seiten.")
+    indices = list(dict.fromkeys(map(int, selection.split(","))))
+    try:
+        pdf = PdfReader(io.BytesIO(data))
+        count = len(pdf.pages)
+        if max(indices) > count:
+            raise IndexError()
+        if scan:
+            import base64
+            from PIL import ImageOps
+            page = pdf.pages[indices[0]-1]
+            if len(indices) != 1 or len(page.images) != 1:
+                raise ValueError()
+            image = ImageOps.exif_transpose(page.images[0].image).convert("RGB")
+            if page.rotation:
+                image = image.rotate(-page.rotation, expand=True)
+            image.thumbnail((1800, 1800))
+            buf = io.BytesIO()
+            image.save(buf, format="JPEG", quality=82)
+            if buf.tell() > 1700000:
+                raise ValueError()
+            return {"photo": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")}
+        rows = [{"page": n, "text": (pdf.pages[n-1].extract_text() or "").strip()} for n in indices]
+    except IndexError:
+        raise ValueError("Seitenzahl außerhalb der PDF. Seitenversatz prüfen.") from None
+    except Exception:
+        if scan:
+            raise ValueError("Keine einzelne Scanseite erkannt. Bitte ein Foto unter Quellen & KI wählen.") from None
+        raise ValueError("PDF nicht lesbar. Bitte eine unverschlüsselte PDF wählen.") from None
+    require(sum(len(r["text"]) for r in rows) <= 120000, "Bitte weniger Seiten wählen.")
+    return {"pages": rows}
 
 
 def extract_source(app, ext, data):

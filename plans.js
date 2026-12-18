@@ -27,7 +27,7 @@
     return '<article class="plan-item sp-link"><div class="plan-icon" aria-hidden="true">✓</div><div class="plan-text"><b>'+esc(p.title)+'</b><span>'+
       esc(p.subject)+' · '+full(p.date)+' · '+done(p)+'/'+p.sessions.length+' erledigt</span>'+
       (s?'<span>'+pretty(s.day)+' · '+esc(s.title)+' · '+s.minutes+' min</span>':'<span>Alle Blöcke erledigt</span>')+
-      '</div>'+link(p.id,"Lernplan öffnen")+'</article>';
+      '</div><div class="sp-tools">'+link("blocks~"+p.id,"Übungsblöcke")+link(p.id,"Lernplan öffnen")+'</div></article>';
   }
   FB.planLink = (f,home=false)=>{
     if (!L.plans) return "";
@@ -112,7 +112,7 @@
       '<header class="sp-hero" style="--fachfarbe:'+esc(f?.farbe||"var(--akzent)")+'"><div class="sp-top"><b>'+full(p.date)+'</b><b>'+until(p.date)+'</b></div><h1>'+esc(p.title)+'</h1>'+
       '<progress max="'+p.sessions.length+'" value="'+n+'" aria-label="Erledigte Lernblöcke"></progress>'+
       '<div class="sp-top"><span>'+n+' / '+p.sessions.length+' Blöcke erledigt</span><span>'+p.topics.length+' Lernziele</span></div></header>'+
-      '<div class="sp-tools">'+Object.entries({schedule:"Zeitplan",topics:"Lernziele & Checks",sources:"Quellen & KI"}).map(([v,t])=>'<button class="chip" data-panel="'+v+'" aria-pressed="'+(v===tab)+'">'+t+'</button>').join("")+'</div><div id="sp-body"></div>'+paper(p));
+      '<div class="sp-tools">'+link("blocks~"+p.id,"Übungsblöcke")+Object.entries({schedule:"Zeitplan",topics:"Lernziele & Checks",sources:"Quellen & KI"}).map(([v,t])=>'<button class="chip" data-panel="'+v+'" aria-pressed="'+(v===tab)+'">'+t+'</button>').join("")+'</div><div id="sp-body"></div>'+paper(p));
     by("print").onclick=()=>window.print();
     app.querySelectorAll("[data-panel]").forEach(b=>b.onclick=()=>detail(p,b.dataset.panel));
     if(tab==="sources") return sources(p);
@@ -648,6 +648,11 @@
   FB.seite("lernplan",id=>{
     filter=-1;
     if(!L.plans){page('<p>Für Lernpläne brauchst du den lokalen Server. Öffne die Fächerbündel-App. Wenn sie bereits läuft, warte kurz oder lade neu.</p>');return;}
+    if(id?.startsWith("blocks~")){
+      const p=plans().find(x=>x.id===id.slice(7));
+      if(!p||!FB.blocks)return index();
+      return FB.blocks(p,{page,esc,link,bank,persist,copy,option,button,by,app,journal,entry,planTopic,api});
+    }
     if(id==="journal"||id?.startsWith("journal~"))return diary(id.slice(8));
     if(id?.startsWith("review~"))return diary("",id.slice(7));
     if(id==="ampel"||id?.startsWith("ampel~"))return mastery(id.slice(6));
