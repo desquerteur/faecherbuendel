@@ -158,6 +158,14 @@ def complete(cfg: dict, prompt: str) -> str:
         return chatgpt_oauth.complete(context(), cfg["model"], prompt)
     headers = {"Content-Type": "application/json"}
     messages = [{"role": "user", "content": prompt}]
+    if cfg.get("_photo"):
+        if provider == "ollama":
+            messages[0]["images"] = [cfg["_photo"].split(",", 1)[1]]
+        elif provider == "lmstudio":
+            messages[0]["content"] = [{"type": "text", "text": prompt},
+                                      {"type": "image_url", "image_url": {"url": cfg["_photo"]}}]
+        else:
+            raise ValueError("Local image model required.")
     body = {"model": cfg["model"], "messages": messages, "stream": False}
     if provider in {"openai", "claude"} and not cfg["api_key"]:
         raise ValueError("Save your API key in AI settings first.")
@@ -179,7 +187,7 @@ def complete(cfg: dict, prompt: str) -> str:
                 body["response_format"] = {"type": "json_schema", "json_schema": {"name": "lesson", "strict": True, "schema": cfg["_schema"]}}
                 if cfg.get("lmstudio_reasoning", "default") == "off":
                     body["reasoning_effort"] = "none"
-            elif cfg.get("lmstudio_reasoning", "default") != "default":
+            elif not cfg.get("_photo") and cfg.get("lmstudio_reasoning", "default") != "default":
                 # The native endpoint has no structured output, so schema requests stay on
                 # the OpenAI-compatible one above (constrained output starts with JSON anyway).
                 # Native API officially supports thinking controls; some chat-compatible
@@ -583,7 +591,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise ValueError("Upload must be between 1 byte and 512 MB.")
             route = urllib.parse.urlsplit(self.path).path
             if route in {"/api/plans", "/api/plans/text", "/api/plans/preview", "/api/plans/ask"}:
-                if size > (12 * 1024 * 1024 if route.endswith("/text") else 1600000):
+                if size > (12 * 1024 * 1024 if route.endswith("/text") else 4000000 if route.endswith(("/preview", "/ask")) else 1600000):
                     raise ValueError("Zu groß. Maximal 12 MB pro Datei und 1,5 MB Text pro Plan.")
                 try:
                     result = study_plans.post(context(), route, self.rfile.read(size), self.headers.get("X-Ext", ""))

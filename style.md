@@ -99,4 +99,5 @@ Print: A4 portrait, 10pt Segoe UI body, 21pt headings, #182641 body and #265ca0 
 The optional vocabulary workbook uses the small secondary button below the single-deck shortcut or deck title. No extra card, illustration or font.
 
 ### Timed practice and mastery
+Journal entries reuse the plan card and body type with 1.55 line height. Photo previews fit the column, max 58vh high with 12px corners and vertical margins. Keep private answers, photos and prompts out of all family exports.
 Use the existing plan column, surface, text, action and theme tokens. Four labeled status buttons use a 4px rule in text-2, schlecht, mittel and gut; labels always accompany color. Counts and clock use 24px type. Dashboard spacing is 8–16px, cards have 16px corners, and counts collapse to two columns below 431px. Reuse the plan print sheet for an answer-free overview.

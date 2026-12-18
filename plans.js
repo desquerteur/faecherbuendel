@@ -213,25 +213,80 @@
     };
     by("save").onclick=async e=>{
       const snapshot=copy(working);e.target.disabled=true;list.inert=true;
+      delete snapshot.cardScope;
       try{
         await persist(snapshot);
+        if(p.cardScope){if(root.isConnected)location.hash="lernplan-"+snapshot.id;return;}
         working.rev=snapshot.rev;
         p.rev=snapshot.rev;p.sources=copy(snapshot.sources);
         status.textContent=JSON.stringify(working.sources)===JSON.stringify(snapshot.sources)?"Lokal gespeichert ✓":"Ungespeicherte Quellen";
       }catch(err){status.textContent=err.message;}
       finally{e.target.disabled=false;list.inert=false;}
     };
+    const tools=document.createElement("section");
+    tools.innerHTML='<div class="sp-tools">'+link("journal~p:"+p.id,"Lernverlauf")+button("build","KI-Wochenprobe A/B")+button("read","Alte Prüfung / Buchfoto einlesen")+'</div>'+
+      '<p class="unter">Nur eigene oder freigegebene Materialien verwenden. Fotos werden nur von lokalen Bildmodellen verarbeitet. Prüfe erkannte Zahlen und Vorzeichen.</p>';
+    if(p.cardScope){
+      tools.querySelector("a").href="#lernplan-journal~"+encodeURIComponent(p.cardScope);
+      tools.querySelector("#sp-build").remove();
+      tools.insertAdjacentHTML("afterbegin","<p>Einzelthema · Erst „Quellen speichern“ legt einen eigenen Themenplan an.</p>");
+    }
+    root.prepend(tools);
+    by("mode").insertAdjacentHTML("beforeend",option("pair","Wochenprobe mit Parallelaufgaben",false)+option("scan","Foto als Text erfassen",false));
+    by("note").parentElement.insertAdjacentHTML("afterend",'<div id="sp-attached"></div>'+pickPhoto("photo","Optionales Foto für Kontrolle oder Texterkennung")+
+      '<label class="sp-check"><input type="checkbox" id="sp-log" checked>Frage und Antwort im lokalen Lernverlauf behalten</label>');
+    by("photo").onchange=invalidate;
+    by("attached").onchange=invalidate;
+    if(p.cardScope){
+      by("mode").querySelector('[value="pair"]').remove();
+      by("topic").value=0;
+      by("topic").disabled=true;
+    }
+    else by("build").onclick=()=>{invalidate();by("mode").value="pair";by("topic").value=-1;by("note").value="Erstelle beide Versionen auf dem Niveau meiner freigegebenen Übungsaufgaben. Berücksichtige alle ausgewählten Lernziele.";by("mode").scrollIntoView({block:"center"});};
+    by("read").onclick=()=>{invalidate();by("mode").value="scan";by("note").value="";by("photo").click();by("photo").scrollIntoView({block:"center"});};
+    async function handleAnswer(payload,answer,out){
+      const t=planTopic(p,payload.topic);
+      const log=by("log").checked;
+      if(payload.mode==="pair"){
+        let x;
+        try{x=examEntry(p,payload,answer);}
+        catch{out.textContent="Die KI hat keine vollständigen Aufgabenpaare mit gültigen Quellen geliefert. Bitte neu erstellen oder die normale große Probe verwenden.";return;}
+        out.innerHTML='<p>'+x.exam.length+' Aufgabenpaare · KI-Vorschlag, prüfe die Lösungen nach der Abgabe.</p>'+button("launch","Wochenprobe starten",true);
+        by("launch").onclick=()=>runExam(x);
+        if(log)await journal("put",[x]);
+        return;
+      }
+      out.textContent=answer+"\n\nKI-Vorschlag · Zahlen, Vorzeichen und Ergebnis selbst nachprüfen.";
+      if(payload.mode==="scan"){
+        out.appendChild(document.createElement("br"));
+        out.insertAdjacentHTML("beforeend",button("adopt","Als Quelle übernehmen und prüfen"));
+        by("adopt").onclick=()=>{
+          add("Prüfungs- oder Buchfoto",answer);list.lastElementChild?.scrollIntoView({block:"center"});
+          K.melde("Text prüfen, Rolle wählen und speichern.");
+        };
+      }else{
+        out.insertAdjacentHTML("beforeend",'<div class="sp-tools">'+button("follow","Rückfrage stellen")+'</div>');
+        by("follow").onclick=()=>{
+          by("note").value=("Vorher: "+payload.note.slice(-650)+"\nAntwort: "+answer.slice(-1400)+"\nMeine Rückfrage: ");
+          by("photo").value="";by("attached").replaceChildren();by("note").focus();invalidate();
+        };
+      }
+      if(log)await journal("put",[entry(t,{note:payload.note,answer,photo:payload.photo,
+        refs:payload.mode==="scan"?"Lokales Foto":payload.plan.sources.filter(s=>s.role!=="off"&&(s.role!=="check"||payload.mode==="check")).map(s=>s.name).join(" · ")})]);
+    }
     ["note","topic","mode"].forEach(id=>by(id).oninput=invalidate);
     by("preview").onclick=async()=>{
       invalidate(); const request=epoch;
       const payload={plan:copy(working),topic:+by("topic").value,mode:by("mode").value,note:by("note").value};
       msg.textContent="Prüfe Auswahl …";
       try{
+        payload.photo=await photoData(by("photo").files[0])||(by("use-photo")?.checked?by("attached").querySelector("img").src:"");
+        if(request!==epoch||!root.isConnected)return;
         const result=await api("/preview",payload);
         if(!root.isConnected||request!==epoch)return;
         msg.textContent="";
         box.innerHTML='<h3>'+esc(result.provider)+' · '+esc(result.model||"Kein Modell ausgewählt")+'</h3>'+
-          '<pre tabindex="0">'+esc(result.prompt)+'</pre>'+
+          picture(payload.photo)+'<pre tabindex="0">'+esc(result.prompt)+'</pre>'+
           (result.cloud?'<label class="sp-check"><input type="checkbox" id="sp-consent">Diese Vorschau einmal an '+esc(result.provider)+' senden. Es können Kosten entstehen.</label>':'<p>Lokales Modell · kein Cloud-Versand.</p>')+
           '<div class="sp-tools">'+button("copy","Auftrag kopieren")+button("send",result.cloud?"An Cloud-KI senden":"Lokale KI starten",true)+'</div><div id="sp-output" role="status"></div>';
         const send=by("send"),out=by("output");
@@ -240,13 +295,129 @@
         send.onclick=async()=>{
           const consent=!!by("consent")?.checked;
           if(by("consent")){by("consent").disabled=true;by("consent").checked=false;}
-          send.disabled=true;out.textContent="Antwort wird erstellt …";
-          try{const a=await api("/ask",{...payload,tag:result.tag,consent});out.textContent=a.answer;}
+          send.disabled=true;out.textContent="Antwort wird erstellt … Bei lokalen Modellen kann dies mehrere Minuten dauern. Bitte die Seite offen lassen.";
+          try{
+            const a=await api("/ask",{...payload,tag:result.tag,consent});
+            if(root.isConnected&&request===epoch){
+              try{await handleAnswer(payload,a.answer,out);}catch{K.melde("Lernverlauf konnte nicht gespeichert werden.");}
+            }
+          }
           catch(err){out.textContent=err.message;}
           finally{if(root.isConnected&&request===epoch){if(result.cloud)by("consent").disabled=false;else send.disabled=false;}}
         };
       }catch(err){if(request===epoch)msg.textContent=err.message;}
     };
+  }
+  // Private journal: keep photos and long answers out of localStorage and plan exports.
+  function journal(action,value){
+    return new Promise((resolve,reject)=>{
+      const req=indexedDB.open("fb.training",1);
+      req.onupgradeneeded=()=>req.result.createObjectStore("events",{keyPath:"id"});
+      req.onerror=()=>reject(req.error);
+      req.onsuccess=()=>{
+        const db=req.result,tx=db.transaction("events",action==="getAll"?"readonly":"readwrite");
+        const store=tx.objectStore("events");
+        const op=action==="put"?value.map(v=>store.put(v)):action==="delete"?store.delete(value):store.getAll();
+        tx.oncomplete=()=>{db.close();resolve(op.result);};
+        tx.onabort=()=>{db.close();reject(tx.error);};
+      };
+    });
+  }
+  function entry(t,values){
+    return {id:crypto.randomUUID(),time:Date.now(),date:K.heuteIso(),scope:t.scope,
+      name:t.name,subject:t.subject,...values};
+  }
+  async function photoData(file){
+    if(!file)return "";
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>20000000)throw Error("JPG, PNG oder WebP bis 20 MB wählen.");
+    const bitmap=await createImageBitmap(file);
+    const scale=Math.min(1,1800/Math.max(bitmap.width,bitmap.height));
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+    const ctx=canvas.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+    const data=canvas.toDataURL("image/jpeg",.84);
+    if(data.length>2350000)throw Error("Bitte einen kleineren Bildausschnitt wählen.");
+    return data;
+  }
+  const pickPhoto=(id,text)=>'<label>'+text+'<input type="file" accept="image/jpeg,image/png,image/webp" id="sp-'+id+'"></label>';
+  const picture=data=>typeof data==="string"&&data.startsWith("data:image/jpeg;base64,")?'<img loading="lazy" class="ma-photo" alt="Dein Aufgabenfoto" src="'+esc(data)+'">':"";
+  function planTopic(plan,i){
+    return {scope:plan.cardScope||"p:"+plan.id,subject:plan.subject,name:plan.topics[i]?.name||"Alle Themen"};
+  }
+  function openJournalItem(item){
+    const p=plans().find(p=>"p:"+p.id===item.scope)||cardPlan(item.scope,item.name);
+    if(!p)return K.melde("Kein passendes Thema mehr vorhanden.");
+    const i=p.topics.findIndex(t=>t.name===item.name);
+    detail(p,"sources");by("topic").value=i;
+    by("mode").value=item.answer?"explain":"check";
+    by("note").value=(item.answer?"Meine erste Frage: "+item.note+"\nLetzte Antwort: "+item.answer.slice(-1400)+"\nMeine Rückfrage: ":
+      "Aufgabe: "+item.question+"\nMeine Lösung: "+(item.response||"siehe Foto oder hier ergänzen")+"\nBitte prüfe unabhängig und zeige den ersten falschen Schritt.").slice(0,3000);
+    if(item.photo)by("attached").innerHTML='<label class="sp-check"><input type="checkbox" id="sp-use-photo">Dieses Foto lokal mitprüfen</label>'+picture(item.photo);
+    by("note").focus();by("note").scrollIntoView({block:"center"});
+  }
+  async function diary(scope="",review=""){
+    page('<div id="sp-diary">Lade Lernverlauf …</div>');
+    const root=by("diary");
+    let list;
+    try{list=(await journal("getAll")).filter(x=>!scope||x.scope===scope).sort((a,b)=>b.time-a.time);}
+    catch{root.textContent="Lernverlauf nicht lesbar. Bitte Browserspeicher prüfen.";return;}
+    if(!root.isConnected)return;
+    const target=list.find(x=>x.id===review);
+    if(target)return openJournalItem(target);
+    root.innerHTML=link("ampel"+(scope?"~"+scope:""),"← Prüfungsampel")+'<h1>Lernverlauf</h1><p>Nur in diesem Browser · nicht in der Familienübersicht. Beim Löschen der Browserdaten gehen diese Einträge verloren.</p>'+
+      (list.map((x,i)=>'<details class="box"><summary>'+esc(x.date+" · "+x.subject+" · "+x.name+" · "+(x.answer?"KI-Gespräch":x.exam?"Wochenprobe":signals[x.level]))+'</summary>'+
+        (x.exam?'<p>KI-Vorschlag · '+x.exam.length+' Aufgabenpaare. Kontrolllösungen können Fehler enthalten.</p><button class="knopf" data-exam="'+i+'">Probe starten</button>':
+        x.answer?'<pre>'+esc(x.note)+'</pre><pre>'+esc(x.answer)+'</pre><p>'+esc(x.refs||"")+'</p>':
+        '<p>'+esc(x.question)+'</p><pre>'+esc(x.response||"Auf Papier")+'</pre><p>'+esc(x.reason+" · "+clock(x.elapsed)+" für die Runde")+'</p><p>'+esc(x.solution)+'</p>')+
+        picture(x.photo)+(!x.exam?'<button class="knopf" data-ask="'+i+'">'+(x.answer?"Rückfrage stellen":"Lösung prüfen lassen")+'</button>':'')+
+        '<button class="chip" data-remove="'+i+'">Eintrag löschen</button></details>').join("")||"<p>Noch keine gespeicherten Runden.</p>");
+    root.querySelectorAll("[data-ask]").forEach(b=>b.onclick=()=>openJournalItem(list[b.dataset.ask]));
+    root.querySelectorAll("[data-exam]").forEach(b=>b.onclick=()=>runExam(list[b.dataset.exam]));
+    root.querySelectorAll("[data-remove]").forEach(b=>b.onclick=async()=>{
+      if(confirm("Diesen Eintrag einschließlich Foto entfernen? Die Ampel bleibt erhalten.")){
+        await journal("delete",list[b.dataset.remove].id);diary(scope);
+      }
+    });
+  }
+  function cardPlan(scope,name){
+    if(!scope.startsWith("f:"))return;
+    const t=bank().find(t=>t.scope===scope&&t.name===name);
+    if(!t)return;
+    return {id:crypto.randomUUID(),rev:0,subject:t.subject,title:("Training · "+name).slice(0,120),kind:"Thema",date:K.datumPlus(7),cardScope:scope,
+      topics:[{name}],sessions:[{title:name,topics:[0],day:K.heuteIso(),action:"Selbstständig lösen und kontrollieren.",minutes:5,done:false}],
+      sources:t.pool.length?[{role:"practice",name:"Karten zum Thema",text:t.pool.slice(0,5).map(v=>v[0]).join("\n").slice(0,6000)}]:[]};
+  }
+  function runExam(x){
+    const topics=bank().filter(t=>t.scope===x.scope);
+    const items=x.exam.map(e=>({...topics.find(t=>t.name===e.name),pool:[e.a,e.b],fixed:true}));
+    if(items.some(t=>!t.key))return K.melde("Der Plan hat sich geändert. Neue Probe erstellen.");
+    const mins=Number(prompt("Prüfungszeit in Minuten für "+items.length+" Aufgaben",String(items.length*5)));
+    if(Number.isInteger(mins)&&mins>=1&&mins<=360)begin(items,mins,x.scope);
+  }
+  function examEntry(p,payload,answer){
+    const pairs=JSON.parse(answer.trim().replace(/^\x60{3}(?:json)?/i,"").replace(/\x60{3}$/,""));
+    const topics=payload.topic<0?p.topics:[p.topics[payload.topic]];
+    if(!Array.isArray(pairs)||pairs.length!==topics.length)throw Error();
+    const exam=pairs.map((e,i)=>{
+      if(![e.a,e.b].every(a=>Array.isArray(a)&&a.length===2&&a.every(s=>typeof s==="string"&&s.trim()&&s.length<=3000))||
+         e.a[0].trim()===e.b[0].trim()||!Number.isInteger(e.source)||!["practice","scope","explain"].includes(payload.plan.sources[e.source-1]?.role))throw Error();
+      const addRef=pair=>[pair[0],pair[1]+" · Quelle: "+payload.plan.sources[e.source-1].name];
+      return {name:topics[i].name,a:addRef(e.a),b:addRef(e.b)};
+    });
+    return entry(planTopic(p,payload.topic),{exam});
+  }
+  function family(rows,d,title){
+    const text=[title+" · "+K.heuteIso(),"Selbstkontrolle · letzte vier Ergebnisse",...rows.map(t=>
+      t.subject+" · "+t.name+": "+(history(d,t).slice(-4).map(h=>signals[h.level]).join(" → ")||"Offen"))].join("\n");
+    page('<h1>Familienübersicht</h1><p>Nur dieser Text wird exportiert. Keine Fotos, Lösungen oder Gespräche. Du entscheidest, wem du ihn gibst.</p><pre>'+esc(text)+'</pre><div class="sp-tools">'+button("download","Als Text speichern")+button("share","Teilen …")+button("close","Zurück")+'</div>');
+    by("download").onclick=()=>{
+      const u=URL.createObjectURL(new Blob([text],{type:"text/plain;charset=utf-8"}));
+      const a=document.createElement("a");a.href=u;a.download="Lernstand-"+K.heuteIso()+".txt";a.click();setTimeout(()=>URL.revokeObjectURL(u),3000);
+    };
+    by("share").onclick=async()=>{try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);K.melde("Übersicht kopiert.");}}catch(e){if(e.name!=="AbortError")K.melde("Bitte als Text speichern.");}};
+    by("close").onclick=()=>mastery(new Set(rows.map(t=>t.scope)).size===1?rows[0].scope:"");
+    window.scrollTo(0,0);
   }
   // Timed practice is deliberately independent of XP, schedule ticks and AI calls.
   const signals=["Offen","Rot","Gelb","Grün"];
@@ -305,18 +476,28 @@
       '<div class="ma-count">'+signals.map((v,n)=>'<button class="ma-'+n+'" data-level="'+n+'" aria-pressed="false"><b>'+totals[n]+'</b>'+v+'</button>').join("")+'</div>'+
       '<p class="unter">Rot: noch nicht verstanden · Gelb: mit Hilfe oder mehr Zeit · Grün: selbstständig im Zeitlimit. Farbe zum Filtern antippen.</p>'+
       '<details><summary>Fächer vorziehen · '+pin.length+' gewählt</summary><div class="sp-tools">'+[...new Set(all.map(t=>t.subject))].map(s=>'<label class="sp-check"><input type="checkbox" data-priority value="'+esc(s)+'" '+(pin.includes(s)?"checked":"")+'>'+esc(s)+'</label>').join("")+'</div></details>'+
-      '<form class="box" id="sp-setup"><h2>Ohne Hilfe antreten</h2><div class="sp-tools">'+button("mini","Kurzrunde · 3 in 15 min")+button("full","Große Probe")+'</div>'+
+      '<form class="box" id="sp-setup"><h2>Ohne Hilfe antreten</h2><div class="sp-tools">'+button("mini","Kurzrunde · 3 in 15 min")+button("full","Wochenprobe · ohne KI")+'</div>'+
       '<div class="sp-grid"><label>Aufgaben<input type="number" id="sp-size" min="1" max="60" required></label><label>Minuten gesamt<input type="number" min="1" max="360" id="sp-time" required></label></div>'+
       '<p id="sp-choice"></p><button class="knopf primaer" id="sp-go">Training starten</button><p class="unter">Täglich kurz, einmal pro Woche eine große Probe. Zeiten sind Vorschläge. Bewertung durch dich, nur in diesem Browser.</p></form>'+
       '<div id="sp-board"></div><div class="sp-paper"><section class="sp-sheet"><header>'+esc(K.heuteIso())+' · Selbstkontrolle</header><h1>'+esc(title)+'</h1><p>'+signals.map((v,n)=>v+": "+totals[n]).join(" · ")+'</p>'+
       rows.map(t=>'<article><b>'+esc(t.subject+" · "+t.name)+'</b> — '+esc(trail(t))+'</article>').join("")+'</section></div>');
     by("family").onclick=()=>window.print();
+    by("family").insertAdjacentHTML("afterend",button("sharing","Familienansicht")+link("journal"+(scope?"~"+scope:""),"Lernverlauf"));
+    by("sharing").onclick=()=>family(rows,d,title);
+    const countDays=n=>new Set(rows.flatMap(t=>history(d,t).filter(h=>h.date>=K.datumPlus(-n)).map(h=>h.date))).size;
+    const week=rows.some(t=>history(d,t).some(h=>h.weekly&&h.date>=K.datumPlus(-6)));
+    by("setup").insertAdjacentHTML("afterbegin",'<p><b>'+countDays(6)+' von 7 Tagen trainiert</b> · Heute '+(countDays(0)?"trainiert":"noch offen")+' · Wochenprobe '+(week?"erledigt":"offen")+'</p>');
+    if(scope&&p){
+      by("full").insertAdjacentHTML("afterend",button("generate","KI-Wochenprobe aus Quellen"));
+      by("generate").onclick=()=>{detail(p,"sources");by("build").click();};
+    }
     by("scope").onchange=e=>{location.hash="lernplan-ampel"+(e.target.value?"~"+encodeURIComponent(e.target.value):"");};
     app.querySelectorAll("[data-priority]").forEach(b=>b.onchange=()=>{
       if(saveRecords(data=>{data.priority=[...app.querySelectorAll("[data-priority]:checked")].map(x=>x.value);}))mastery(scope);
     });
-    let selected=-1, pool=[];
+    let selected=-1, pool=[],weekly=false;
     function preset(full){
+      weekly=full;
       const size=Math.max(1,Math.min(full?60:3,pool.length));
       by("size").value=size;
       by("time").value=size*5;
@@ -326,6 +507,7 @@
       const n=Math.min(pool.length,Math.max(0,Math.min(60,+by("size").value)));
       by("choice").textContent=n? n+" Aufgaben · zuerst "+pool.slice(0,3).slice(0,n).map(t=>t.name).join(", ")+(n>3?" …":""):"Keine Aufgaben mit Lösung in dieser Auswahl.";
       by("go").disabled=!n;
+      by("go").textContent=weekly?"Wochenprobe starten":"Training starten";
     }
     function draw(){
       const shown=rows.filter(t=>selected<0||level(d,t)===selected);
@@ -337,7 +519,7 @@
         return '<article class="ma-row"><div><small>'+esc(scopes.get(t.scope))+'</small><h3>'+esc(t.name)+'</h3>'+badge(level(d,t))+' '+esc(trail(t))+
           (last?'<p>'+esc(last.date)+' · '+esc(last.reason)+' · Runde: '+clock(last.elapsed)+' von '+esc(last.minutes)+':00 min ('+esc(last.count)+' Aufg.)</p>':'')+
           '</div><div class="sp-tools">'+(t.pool.length?'<button class="knopf klein" data-solo="'+i+'">Einzeln · 5 min</button>':'')+
-          (t.plan?'<button class="chip" data-extra="'+i+'">+ Aufgabe</button><button class="chip" data-coach="'+i+'">Quellen & KI</button>':'')+'</div></article>';
+          (t.plan?'<button class="chip" data-extra="'+i+'">+ Aufgabe</button>':'')+'<button class="chip" data-coach="'+i+'">Quellen & KI</button></div></article>';
       }).join("")||"<p>Noch keine Themen in dieser Auswahl.</p>";
       by("board").querySelectorAll("[data-solo]").forEach(b=>b.onclick=()=>begin([shown[b.dataset.solo]],5,scope));
       by("board").querySelectorAll("[data-extra]").forEach(b=>b.onclick=()=>extra(shown[b.dataset.extra],scope));
@@ -346,8 +528,8 @@
     }
     app.querySelectorAll("[data-level]").forEach(b=>b.onclick=()=>{selected=selected===+b.dataset.level?-1:+b.dataset.level;draw();});
     by("mini").onclick=()=>preset(false);by("full").onclick=()=>preset(true);
-    by("size").oninput=preview;
-    by("setup").onsubmit=e=>{e.preventDefault();begin(pool.slice(0,+by("size").value),+by("time").value,scope);};
+    by("size").oninput=()=>{weekly=false;preview();};
+    by("setup").onsubmit=e=>{e.preventDefault();begin(pool.slice(0,+by("size").value),+by("time").value,scope,false,weekly);};
     draw();
   }
   function extra(t,scope){
@@ -364,16 +546,17 @@
     };
   }
   function coach(t){
+    if(!t.plan)t={...t,plan:cardPlan(t.scope,t.name),index:0};
     detail(t.plan,"sources");by("topic").value=t.index;by("mode").value="explain";
     by("note").value="Erkläre die Grundidee mit den freigegebenen Quellen. Frage nach meinem ersten Fehler und gib danach eine ähnliche Aufgabe mit anderen Werten, ohne die Lösung zu verraten.";
     by("note").scrollIntoView({block:"center"});
   }
 
-  function begin(items,minutes,scope,second=false){
+  function begin(items,minutes,scope,second=false,weekly=false){
     const d=records();
     if(!d||!items.length)return;
     const set=items.map(t=>{
-      const idx=((history(d,t).at(-1)?.idx??-1)+1)%t.pool.length;
+      const idx=t.fixed?Number(second):((history(d,t).filter(h=>!h.generated).at(-1)?.idx??-1)+1)%t.pool.length;
       return {t,idx,pair:t.pool[idx]};
     });
     const start=Date.now(), end=start+minutes*60000;
@@ -405,16 +588,41 @@
       page('<h1>'+(expired?"Zeit abgelaufen":"Abgegeben")+' · '+clock(elapsed)+'</h1><p>Vergleiche deine Lösung ehrlich. Grün ist nur für fristgerecht abgeschlossene Aufgaben möglich.</p>'+
         '<form id="sp-mark">'+set.map(({t,pair,ready,response},i)=>'<section class="box"><h2>'+(i+1)+' · '+esc(t.name)+'</h2>'+K.md(pair[0])+
         '<p><b>Dein Ergebnis:</b> '+esc(response||(ready?"siehe Papier":"nicht abgegeben"))+'</p><div class="sp-answer"><b>Kontrolle</b>'+K.md(pair[1])+'</div>'+
+        pickPhoto("proof"+i,"Foto deiner Rechnung (optional)")+'<div id="sp-thumb'+i+'"></div>'+
         '<label>Selbstkontrolle<select required id="sp-grade'+i+'"><option value="">Bitte auswählen</option>'+
         reasons.map((r,j)=>j===3&&!ready?"":option(j,r,false)).join("")+'</select></label></section>').join("")+
-        '<button class="knopf primaer">Auswertung speichern</button></form>');
+        '<label class="sp-check"><input type="checkbox" id="sp-keep" checked>Rechenwege und Fotos lokal im Lernverlauf speichern</label><p class="unter">Nur so kannst du sie anschließend gezielt zur KI-Kontrolle auswählen. Kein automatischer Versand.</p><p id="sp-warning" role="status"></p><button class="knopf primaer">Auswertung speichern</button></form>');
       window.scrollTo(0,0);
-      by("mark").onsubmit=e=>{
+      set.forEach((v,i)=>{by("proof"+i).onchange=async e=>{
+        const target=by("thumb"+i);
+        try{target.innerHTML=picture(await photoData(e.target.files[0]));}
+        catch(error){target.textContent=error.message;e.target.value="";}
+      };});
+      by("mark").onsubmit=async e=>{
         e.preventDefault();
+        const form=e.target,warning=by("warning"),keep=by("keep").checked;
+        if(form.inert)return;
         const results=set.map(({idx,t},i)=>{
           const grade=+by("grade"+i).value;
-          return {date:K.heuteIso(),idx,minutes,count:set.length,elapsed,level:[1,2,2,3][grade],reason:reasons[grade]};
+          return {date:K.heuteIso(),idx,minutes,count:set.length,elapsed,weekly:weekly||!!t.fixed,generated:!!t.fixed,level:[1,2,2,3][grade],reason:reasons[grade]};
         });
+        const entries=[];
+        if(keep){
+          form.inert=true;
+          try{
+            const files=set.map((_,i)=>by("proof"+i).files[0]);
+            for(const [i,v] of set.entries()){
+              entries.push(entry(v.t,{...results[i],question:v.pair[0],solution:v.pair[1],response:v.response,photo:await photoData(files[i])}));
+            }
+            if(!form.isConnected)return;
+            await journal("put",entries);
+          }catch(err){
+            warning.textContent="Nicht gespeichert. Foto und Speicherplatz prüfen oder den Lernverlauf abwählen. "+err.message;
+            form.inert=false;return;
+          }
+          if(!form.isConnected)return;
+          form.inert=false;
+        }
         if(!saveRecords(data=>set.forEach(({t},i)=>{data[t.key]=[...history(data,t),results[i]].slice(-40);})))return;
         const missed=set.filter((_,i)=>results[i].level!==3);
         const previous=history(d,set[0].t).at(-1);
@@ -422,13 +630,14 @@
           '<p>Rundenzeit: '+(second&&previous?clock(previous.elapsed)+' → ':"")+clock(elapsed)+' · Limit: '+minutes+':00 min</p>'+
           '<p>'+(missed.length?"Finde den ersten falschen Schritt. Löse die Aufgabe erneut auf Papier und erkläre, was du jetzt anders machst.":"Gut gemacht. Prüfe später mit etwas Abstand, ob es noch sitzt.")+'</p>'+
           set.map(({t,pair,response},i)=>'<article class="box">'+badge(results[i].level)+' <b>'+esc(t.name)+'</b><p>'+esc(results[i].reason)+'</p>'+
+          (keep?'<a class="knopf klein" target="_blank" rel="noopener" href="#lernplan-review~'+entries[i].id+'">Lösung mit KI prüfen ↗</a>':'')+
           (second?'<p>'+esc(signals[level(d,t)])+' → '+signals[results[i].level]+'</p>':'')+
           (results[i].level!==3?'<details><summary>Aufgabe & Kontrolle</summary>'+K.md(pair[0])+
           (response?'<b>Dein Ergebnis</b><pre>'+esc(response)+'</pre>':'')+'<b>Kontrolle</b>'+K.md(pair[1])+'</details>'+
           (t.plan?'<a class="knopf klein" target="_blank" rel="noopener" href="#lernplan-coach~'+esc(t.plan.id)+'~'+t.index+'">Mit Quellen lernen ↗</a>':''):"")+'</article>').join("")+
           '<p>'+(set.every(v=>v.t.pool.length>1)?"Nächste Runde: gleiche Themen, andere Aufgaben.":"Themen mit nur einer Aufgabe wiederholen dieselbe Frage. Im Plan kannst du Varianten ergänzen.")+'</p>'+
-          '<div class="sp-tools">'+button("again",second?"Weitere Runde":"Training 2 starten",true)+button("back","Zur Ampel")+'</div>');
-        by("again").onclick=()=>begin(items,minutes,scope,true);
+          '<div class="sp-tools">'+(second&&items[0].fixed?"":button("again",second?"Weitere Runde":"Training 2 starten",true))+button("back","Zur Ampel")+link("journal"+(scope?"~"+scope:""),"Lernverlauf")+'</div>');
+        if(by("again"))by("again").onclick=()=>begin(items,minutes,scope,true,weekly);
         by("back").onclick=()=>mastery(scope);
         window.scrollTo(0,0);
       };
@@ -439,6 +648,8 @@
   FB.seite("lernplan",id=>{
     filter=-1;
     if(!L.plans){page('<p>Für Lernpläne brauchst du den lokalen Server. Öffne die Fächerbündel-App. Wenn sie bereits läuft, warte kurz oder lade neu.</p>');return;}
+    if(id==="journal"||id?.startsWith("journal~"))return diary(id.slice(8));
+    if(id?.startsWith("review~"))return diary("",id.slice(7));
     if(id==="ampel"||id?.startsWith("ampel~"))return mastery(id.slice(6));
     if(id?.startsWith("coach~")){
       const [,pid,i]=id.split("~"), p=plans().find(p=>p.id===pid);

@@ -21,6 +21,10 @@ os.environ["FB_STOFF_DIR"] = str(Path(temp.name) / "lernen")
 os.environ["FB_VAULT_DIR"] = str(Path(temp.name) / "vault")
 
 def fake_complete(cfg, prompt):
+    if "Wochenprobe mit Parallelversion" in prompt:
+        return json.dumps([{"a": ["Practice A", "Check A"], "b": ["Practice B", "Check B"], "source": 1}])
+    if "Übertrage die sichtbaren Aufgaben" in prompt and cfg.get("_photo"):
+        return "Image exercise"
     if cfg["model"] == "fail-model":
         raise ValueError("Synthetic provider failure. Start your local model server and retry.")
     return json.dumps({"summary": "# Mock lesson\nThis is a synthetic UI test, not a real lesson. <img src=x onerror=alert(1)>", "open_questions": "No teacher questions in this mock test.",
