@@ -23,12 +23,110 @@
   const actions={practice:"Neue Aufgaben",explain:"Schritt für Schritt erklären",check:"Meine Lösung prüfen",test:"Probetest ohne Lösungen",plan:"Lernreihenfolge empfehlen"};
   let filter=-1;
   function next(p) {return p.sessions.find(s=>!s.done);}
+  // Three authored levels per topic. Keep drafts and self-ratings out of timed scores.
+  const levels=["Basis","Mittel","Prüfungsniveau"];
+  function hasCheck(p){
+    return p.topics.length>0 && p.topics.every(t=>Array.isArray(t.examCheck) &&
+      t.examCheck.length===3 && t.examCheck.every(row=>Array.isArray(row) &&
+        row.length===4 && row.every(v=>typeof v==="string" && v.trim())));
+  }
+  const checkLink=p=>hasCheck(p)?link("check~"+p.id,"Prüfungscheck"):"";
+  function examCheck(id){
+    const [,pid,mode,num]=id.split("~"), p=plans().find(t=>t.id===pid);
+    if(!p||!hasCheck(p))return index();
+    const base="check~"+p.id;
+    const route=(i,answer=false)=>base+(answer?"~key~":"~work~")+i;
+    const storage="fb.check.1."+p.id;
+    let data;
+    try{
+      data=JSON.parse(localStorage.getItem(storage)??"{}");
+      if(!data||typeof data!=="object"||Array.isArray(data))throw Error();
+    }catch{
+      page("<p>Prüfungscheck nicht lesbar. Keine Daten überschrieben.</p>"+link(p.id,"Lernplan"));
+      return;
+    }
+    const rows=p.topics.map(t=>t.examCheck.map(([q,a,ref,hint])=>{
+      const key=JSON.stringify([t.name,q]);
+      const record=data[key]||{};
+      return {q,a,ref,hint,key,work:typeof record.work==="string"?record.work:"",
+        mark:["yes","no"].includes(record.mark)?record.mark:""};
+    }));
+    const total=rows.flat().length, marked=rows.flat().filter(r=>r.mark).length;
+    const nav='<div class="sp-tools">'+link(p.id,"← Lernplan")+link("blocks~"+pid,"Übungsblöcke")+'</div>';
+    const i=Number(num), answers=mode==="key";
+    if(!Number.isInteger(i)||!rows[i]||(!answers&&mode!=="work")){
+      const first=rows.findIndex(group=>group.some(r=>!r.mark));
+      const weak=rows.findIndex(group=>group.some(r=>r.mark==="no"));
+      const target=first>=0?first:weak;
+      page(nav+'<div class="sp-hero"><h1>Prüfungscheck</h1><b>'+esc(p.title)+'</b>'+
+        '<p>Rechne pro Thema drei Aufgaben ohne Hilfe. Vergleiche danach deine Schritte auf der Lösungsseite und markiere jede Aufgabe selbst.</p>'+
+        '<progress aria-label="Kontrolliert" max="'+total+'" value="'+marked+'"></progress>'+
+        '<div class="sp-top"><b>'+marked+' von '+total+' kontrolliert · '+rows.flat().filter(r=>r.mark==="yes").length+' richtig</b>'+
+        (target>=0?link(route(target),first>=0?(marked?"Weiter":"Starten")+" · "+(target+1):"Fehler üben"):"Alle richtig")+
+        '</div></div><p>1 Basis · 2 Mittel · 3 Prüfungsniveau &nbsp; | &nbsp; – offen · ✓ richtig · ✗ falsch</p>'+
+        '<table class="check-grid"><thead><tr><th scope="col">Thema</th><th scope="col">1</th><th scope="col">2</th><th scope="col">3</th><th scope="col">Weiter üben</th></tr></thead><tbody>'+
+        rows.map((group,k)=>{
+          const wrong=group.filter(r=>r.mark==="no"),open=group.some(r=>!r.mark);
+          return '<tr><th scope="row">'+link(route(k),(k+1)+". "+p.topics[k].name)+'</th>'+
+            group.map(r=>'<td class="check-'+r.mark+'">'+({yes:"✓",no:"✗"}[r.mark]||"–")+'</td>').join("")+
+            '<td>'+(wrong.length?wrong.map(r=>esc(r.hint)).join(" · "):open?"Noch offen":"Alle drei richtig")+
+            '<small>'+esc(p.topics[k].ref)+'</small></td></tr>';
+        }).join("")+'</tbody></table><p>Rechenwege und Bewertungen bleiben in diesem Browser. Sie ändern weder die Ampel noch die Übungsblöcke.</p>');
+      return;
+    }
+    const topic=p.topics[i], group=rows[i];
+    const controls='<div class="sp-tools">'+link(base,"Alle Themen")+
+      (answers?link(route(i),"Zurück zum Rechnen"):link(route(i,true),"Lösungen & Selbstkontrolle"))+
+      (answers&&i+1<rows.length?link(route(i+1),"Nächstes Thema →"):"")+'</div>';
+    page(controls+'<div class="sp-hero"><b>Prüfungscheck · '+(answers?"Lösungen":"Aufgaben")+' · '+(i+1)+' von '+rows.length+'</b>'+
+      '<h1>'+esc(topic.name)+'</h1><p>Buch laut Stoffblatt: '+esc(topic.ref)+'</p></div>'+
+      '<p id="sp-saved" role="status">Nur in diesem Browser gespeichert.</p>'+
+      group.map((r,j)=>'<article class="box check-task"><h2>'+(i+1)+'.'+(j+1)+' · '+levels[j]+'</h2>'+
+        '<div class="ex-ref">'+esc(r.ref)+'</div><p class="ex-lines">'+math(r.q)+'</p>'+
+        (answers?'<h3>Dein Rechenweg</h3><div class="ex-lines">'+math(r.work||"Keine Eingabe · vergleiche mit deinem Heft.")+'</div>'+
+          '<h3>Lösungsweg</h3><div class="ex-lines check-key">'+math(r.a)+'</div>'+
+          '<div class="sp-tools" role="group" aria-label="Aufgabe '+(j+1)+' bewerten">'+
+          [["yes","✓ Richtig"],["no","✗ Falsch"]].map(([value,label])=>'<button class="chip" data-task="'+j+'" data-grade="'+value+'" aria-pressed="'+(value===r.mark)+'">'+label+'</button>').join("")+
+          '</div><p id="sp-tip'+j+'"></p>':
+          '<label>Dein Rechenweg<textarea id="sp-draft'+j+'" rows="6" maxlength="4000" placeholder="Hier rechnen oder im Heft lösen"></textarea></label>'+
+          '<div class="ex-lines" id="sp-preview'+j+'"></div>')+'</article>').join("")+controls);
+    function save(r){
+      data[r.key]={work:r.work,mark:r.mark};
+      try{
+        localStorage.setItem(storage,JSON.stringify(data));
+        by("saved").textContent="In diesem Browser gespeichert.";
+      }catch{by("saved").textContent="Speichern fehlgeschlagen. Sichere deinen Rechenweg vor dem Wechsel.";K.melde("Nicht gespeichert!");}
+    }
+    group.forEach((r,j)=>{
+      if(!answers){
+        const field=by("draft"+j);
+        field.value=r.work;
+        by("preview"+j).innerHTML=math(r.work);
+        field.oninput=()=>{
+          r.work=field.value;r.mark="";save(r);
+          by("preview"+j).innerHTML=math(r.work);
+        };
+        return;
+      }
+      const buttons=app.querySelectorAll('[data-task="'+j+'"]');
+      function update(){
+        buttons.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.grade===r.mark)));
+        by("tip"+j).textContent=r.mark==="no"?"Übe: "+r.hint:r.mark==="yes"?"Richtig markiert.":"Noch nicht bewertet.";
+      }
+      buttons.forEach(b=>b.onclick=()=>{
+        r.mark=r.mark===b.dataset.grade?"":b.dataset.grade;save(r);update();
+      });
+      update();
+    });
+  }
+
+
   function summary(p) {
     const s=next(p);
     return '<article class="plan-item sp-link"><div class="plan-icon" aria-hidden="true">✓</div><div class="plan-text"><b>'+esc(p.title)+'</b><span>'+
       esc(p.subject)+' · '+full(p.date)+' · '+done(p)+'/'+p.sessions.length+' erledigt</span>'+
       (s?'<span>'+pretty(s.day)+' · '+esc(s.title)+' · '+s.minutes+' min</span>':'<span>Alle Blöcke erledigt</span>')+
-      '</div><div class="sp-tools">'+link("blocks~"+p.id,"Übungsblöcke")+link(p.id,"Lernplan öffnen")+'</div></article>';
+      '</div><div class="sp-tools">'+checkLink(p)+link("blocks~"+p.id,"Übungsblöcke")+link(p.id,"Lernplan öffnen")+'</div></article>';
   }
   FB.planLink = (f,home=false)=>{
     if (!L.plans) return "";
@@ -113,7 +211,7 @@
       '<header class="sp-hero" style="--fachfarbe:'+esc(f?.farbe||"var(--akzent)")+'"><div class="sp-top"><b>'+full(p.date)+'</b><b>'+until(p.date)+'</b></div><h1>'+esc(p.title)+'</h1>'+
       '<progress max="'+p.sessions.length+'" value="'+n+'" aria-label="Erledigte Lernblöcke"></progress>'+
       '<div class="sp-top"><span>'+n+' / '+p.sessions.length+' Blöcke erledigt</span><span>'+p.topics.length+' Lernziele</span></div></header>'+
-      '<div class="sp-tools">'+link("blocks~"+p.id,"Übungsblöcke")+Object.entries({schedule:"Zeitplan",topics:"Lernziele & Checks",sources:"Quellen & KI"}).map(([v,t])=>'<button class="chip" data-panel="'+v+'" aria-pressed="'+(v===tab)+'">'+t+'</button>').join("")+'</div><div id="sp-body"></div>'+paper(p));
+      '<div class="sp-tools">'+checkLink(p)+link("blocks~"+p.id,"Übungsblöcke")+Object.entries({schedule:"Zeitplan",topics:"Lernziele & Checks",sources:"Quellen & KI"}).map(([v,t])=>'<button class="chip" data-panel="'+v+'" aria-pressed="'+(v===tab)+'">'+t+'</button>').join("")+'</div><div id="sp-body"></div>'+paper(p));
     by("print").onclick=()=>window.print();
     app.querySelectorAll("[data-panel]").forEach(b=>b.onclick=()=>detail(p,b.dataset.panel));
     if(tab==="sources") return sources(p);
@@ -649,6 +747,7 @@
   FB.seite("lernplan",id=>{
     filter=-1;
     if(!L.plans){page('<p>Für Lernpläne brauchst du den lokalen Server. Öffne die Fächerbündel-App. Wenn sie bereits läuft, warte kurz oder lade neu.</p>');return;}
+    if(id?.startsWith("check~"))return examCheck(id);
     if(id?.startsWith("blocks~")){
       const p=plans().find(x=>x.id===id.slice(7));
       if(!p||!FB.blocks)return index();

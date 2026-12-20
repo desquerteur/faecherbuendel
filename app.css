@@ -709,3 +709,18 @@ ul.formulierung { padding-left: 20px; } ul.formulierung li { margin: 6px 0; }
 .ex-lines {overflow-x:auto;padding-block:3px}
 .ex-lines:empty {display:none}
 .ex-ref {font-size:15px;font-weight:650;color:var(--text-2);margin:0 0 12px;overflow-wrap:anywhere}
+
+/* Exam check: keep the three marks aligned on compact screens. */
+.check-grid {width:100%;border-collapse:collapse;table-layout:fixed;background:var(--flaeche)}
+.check-grid th,.check-grid td {padding:12px 6px;border-bottom:1px solid var(--linie);overflow-wrap:anywhere;text-align:left}
+.check-grid :is(th,td):nth-child(n+2):nth-child(-n+4) {width:36px;text-align:center;font-weight:800}
+.check-grid .knopf {display:block;white-space:normal;text-align:left;padding:10px;overflow-wrap:anywhere}
+.check-grid small {display:block;margin-top:6px;color:var(--text-2);font-size:14px}
+.check-yes {background:var(--gut-flaeche)}
+.check-no {background:var(--schlecht-flaeche)}
+.check-task .check-key {padding:12px;border-left:4px solid var(--gut);background:var(--flaeche-2)}
+@media(max-width:600px){
+  .check-grid {font-size:14px}
+  .check-grid :is(th,td):nth-child(n+2):nth-child(-n+4) {width:24px}
+  .check-grid th,.check-grid td,.check-grid .knopf {padding:9px 3px}
+}

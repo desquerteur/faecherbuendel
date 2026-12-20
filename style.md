@@ -105,3 +105,6 @@ Use the existing plan column, surface, text, action and theme tokens. Four label
 
 ### Exercise references and fractions
 Use a 15px semibold secondary reference line beneath each exercise heading, 12px below. Center plain-text fractions on the text midline, with a 1.45px current-color rule, 1.26 line height and 94% nested size. Preserve typed source text and raw problem identifiers. The preview below free-text calculations uses the same rendering as the worked solution.
+
+## Exam check
+Use the existing study-plan hero, controls, type and stacked fractions. The overview keeps three centred marks (36 px, 24 px through 600 px) between the topic and practice advice. Ticks and crosses supplement the good/bad background tokens. Worked solutions use a 4 px good-colour rule, 12 px padding and the secondary surface. No new fonts or images.
